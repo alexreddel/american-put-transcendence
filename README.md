@@ -1,4 +1,4 @@
-# No polynomial ODE for the American put exercise boundary
+# Differential Transcendence of the American Put
 
 Research by UNSW alumni **Alex Reddel, Anthony Sukkar and Zachariah Shublaq**, with extensive use of AI.
 
