@@ -1,6 +1,8 @@
-# Main theorem statements
+# Analytic theorem statements
 
-The two theorems concern time to maturity in the Black–Scholes model without dividends. Let $K>0$ be the strike, $r>0$ the interest rate, and $\sigma>0$ the volatility. The perpetual exercise level is
+The analytic theorems formulate differential transcendence in terms of the early-exercise premium equation. The optimal-stopping theorems derive that equation and the boundary conditions from the Brownian model. [Optimal-stopping theorems](README.md#theorems)
+
+The model has no dividends. Let $K>0$ be the strike, $r>0$ the interest rate and $\sigma>0$ the volatility. The perpetual exercise level is
 
 ```math
 b_\infty = \frac{2rK}{\sigma^2+2r}.

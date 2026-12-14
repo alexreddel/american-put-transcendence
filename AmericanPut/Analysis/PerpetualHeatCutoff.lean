@@ -1,8 +1,5 @@
 import AmericanPut.Analysis.PerpetualHeat
-import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct
-import Mathlib.Analysis.Calculus.ContDiff.Deriv
-import Mathlib.Analysis.Calculus.Deriv.CompMul
-import Mathlib.Analysis.Calculus.Deriv.Support
+import AmericanPut.Analysis.SpatialCutoff
 
 /-!
 # Removing spatial cutoffs from the adjoint heat balance
@@ -15,6 +12,8 @@ adjoint exponentials, and the spatial derivative terms of the cutoff vanish.
 namespace AmericanPut
 
 open Filter MeasureTheory Set
+open Analysis (spatialCutoff spatialCutoff_contDiff spatialCutoff_eq_one
+  spatialCutoff_hasCompactSupport exists_spatialCutoff_deriv_bounds tendsto_spatialCutoff_integral)
 open scoped Topology ContDiff
 
 /-- Integrated weak heat identity against the product of an adjoint
@@ -28,65 +27,18 @@ def SatisfiesCompactHeatBalance (p : Parameters) (b : ℝ → ℝ) (V : ℝ → 
         ∫ t in (0 : ℝ)..T, Real.exp (-(z ^ 2) * t) *
           (∫ X : ℝ, (deriv (deriv φ) X + 2 * z * deriv φ X) * (Real.exp (z * X) * V t X))
 
-private noncomputable def heatBump : ContDiffBump (0 : ℝ) := default
-
-private noncomputable def heatCutoff (R X : ℝ) : ℝ := heatBump (R⁻¹ * X)
-
-private theorem heatCutoff_contDiff (R : ℝ) : ContDiff ℝ ∞ (heatCutoff R) := by
-  exact heatBump.contDiff.comp (contDiff_const.mul contDiff_id)
-
-private theorem heatCutoff_eq_one {R X : ℝ} (hR : 0 < R) (hX : |X| ≤ R) :
-    heatCutoff R X = 1 := by
-  apply heatBump.one_of_mem_closedBall
-  change dist (R⁻¹ * X) 0 ≤ 1
-  rw [dist_zero_right, Real.norm_eq_abs, abs_mul, abs_of_pos (inv_pos.mpr hR)]
-  exact (inv_mul_le_one₀ hR).2 hX
-
-private theorem tendsto_heatCutoff_integral {f : ℝ → ℝ} (hf : Integrable f) :
-    Tendsto (fun R : ℝ ↦ ∫ X : ℝ, heatCutoff R X * f X) atTop (𝓝 (∫ X : ℝ, f X)) := by
-  apply tendsto_integral_filter_of_dominated_convergence (fun X ↦ ‖f X‖)
-  · exact Eventually.of_forall fun R ↦
-      (heatCutoff_contDiff R).continuous.aestronglyMeasurable.mul hf.aestronglyMeasurable
-  · exact Eventually.of_forall fun R ↦ Eventually.of_forall fun X ↦ by
-      rw [norm_mul, heatCutoff, Real.norm_of_nonneg (heatBump.nonneg' _)]
-      exact mul_le_of_le_one_left (norm_nonneg _) heatBump.le_one
-  · exact hf.norm
-  · apply Eventually.of_forall
-    intro X
-    apply tendsto_const_nhds.congr'
-    filter_upwards [eventually_ge_atTop (max 1 |X|)] with R hR
-    rw [heatCutoff_eq_one (zero_lt_one.trans_le ((le_max_left _ _).trans hR))
-      ((le_max_right _ _).trans hR), one_mul]
-
 private theorem heatCutoff_derivative_bound (z : ℝ) :
     ∃ A : ℝ, 0 ≤ A ∧ ∀ R ≥ 1, ∀ X : ℝ,
-      ‖deriv (deriv (heatCutoff R)) X + 2 * z * deriv (heatCutoff R) X‖ ≤ A * R⁻¹ := by
-  have hc₁ : ContDiff ℝ ∞ (deriv heatBump) :=
-    (contDiff_infty_iff_deriv.mp heatBump.contDiff).2
-  obtain ⟨A₁, hA₁⟩ := heatBump.hasCompactSupport.deriv.exists_bound_of_continuous hc₁.continuous
-  obtain ⟨A₂, hA₂⟩ := heatBump.hasCompactSupport.deriv.deriv.exists_bound_of_continuous
-    (hc₁.continuous_deriv (by simp))
-  have hA₁' := (norm_nonneg _).trans (hA₁ 0)
-  have hA₂' := (norm_nonneg _).trans (hA₂ 0)
-  refine ⟨A₂ + 2 * ‖z‖ * A₁, by positivity, ?_⟩
+      ‖deriv (deriv (spatialCutoff R)) X + 2 * z * deriv (spatialCutoff R) X‖ ≤ A * R⁻¹ := by
+  obtain ⟨C, hC, hderiv⟩ := exists_spatialCutoff_deriv_bounds
+  refine ⟨C + 2 * ‖z‖ * C, by positivity, ?_⟩
   intro R hR X
-  have hR' : 0 < R := zero_lt_one.trans_le hR
-  have hRi : 0 ≤ R⁻¹ := (inv_pos.mpr hR').le
-  have hRi₁ : R⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hR
-  have hD : deriv (heatCutoff R) = fun X ↦ R⁻¹ * deriv heatBump (R⁻¹ * X) := by
-    funext X
-    exact deriv_comp_mul_left R⁻¹ heatBump X
-  have hD₂ : deriv (deriv (heatCutoff R)) X = R⁻¹ * (R⁻¹ * deriv (deriv heatBump) (R⁻¹ * X)) := by
-    rw [hD, deriv_const_mul_field, deriv_comp_mul_left]
-    rfl
-  rw [hD₂, hD]
+  obtain ⟨h₁, h₂⟩ := hderiv R hR X
   refine (norm_add_le _ _).trans ?_
-  rw [norm_mul (R⁻¹), norm_mul (R⁻¹), norm_mul (2 * z), norm_mul (2 : ℝ), norm_mul (R⁻¹),
-    Real.norm_of_nonneg hRi, Real.norm_of_nonneg (by norm_num : 0 ≤ (2 : ℝ))]
+  rw [norm_mul, norm_mul (2 : ℝ), Real.norm_of_nonneg (by norm_num : 0 ≤ (2 : ℝ))]
   calc
-    _ ≤ R⁻¹ * ((1 : ℝ) * A₂) + 2 * ‖z‖ * (R⁻¹ * A₁) :=
-      add_le_add (mul_le_mul_of_nonneg_left (mul_le_mul hRi₁ (hA₂ _) (norm_nonneg _) zero_le_one) hRi)
-        (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (hA₁ _) hRi) (by positivity))
+    _ ≤ C * R⁻¹ + 2 * ‖z‖ * (C * R⁻¹) :=
+      add_le_add h₂ (mul_le_mul_of_nonneg_left h₁ (by positivity))
     _ = _ := by ring
 
 private theorem tendsto_heatCutoff_error {D : ℝ → ℝ} {V : ℝ → ℝ → ℝ}
@@ -94,7 +46,7 @@ private theorem tendsto_heatCutoff_error {D : ℝ → ℝ} {V : ℝ → ℝ → 
     (hdom : ∀ t ≥ 0, ∀ X, V t X ≤ Real.exp t * D X)
     {z T : ℝ} (hI₀ : Integrable (fun X ↦ Real.exp (z * X) * D X)) (hT : 0 ≤ T) :
     Tendsto (fun R : ℝ ↦ ∫ t in (0 : ℝ)..T, Real.exp (-(z ^ 2) * t) *
-      (∫ X : ℝ, (deriv (deriv (heatCutoff R)) X + 2 * z * deriv (heatCutoff R) X) *
+      (∫ X : ℝ, (deriv (deriv (spatialCutoff R)) X + 2 * z * deriv (spatialCutoff R) X) *
           (Real.exp (z * X) * V t X))) atTop (𝓝 0) := by
   obtain ⟨A, hA, hderiv⟩ := heatCutoff_derivative_bound z
   let f₀ := fun X : ℝ ↦ Real.exp (z * X) * D X
@@ -107,7 +59,7 @@ private theorem tendsto_heatCutoff_error {D : ℝ → ℝ} {V : ℝ → ℝ → 
   apply tendsto_zero_iff_norm_tendsto_zero.mpr
   refine tendsto_const_nhds.squeeze' hbound (Eventually.of_forall fun _ ↦ norm_nonneg _) ?_
   filter_upwards [eventually_ge_atTop (1 : ℝ)] with R hR
-  let d := fun X ↦ deriv (deriv (heatCutoff R)) X + 2 * z * deriv (heatCutoff R) X
+  let d := fun X ↦ deriv (deriv (spatialCutoff R)) X + 2 * z * deriv (spatialCutoff R) X
   let c := A * R⁻¹
   have hc : 0 ≤ c := mul_nonneg hA (inv_nonneg.mpr (zero_le_one.trans hR))
   have hspace (t : ℝ) (ht : 0 ≤ t) :
@@ -169,26 +121,24 @@ theorem weightedHeatBalance_of_compactHeatBalance {p : Parameters} {b : ℝ → 
     simp only [Pi.mul_apply, Real.norm_of_nonneg (mul_nonneg (Real.exp_pos _).le (hnonneg T hT X))]
     rw [mul_left_comm]
     exact mul_le_mul_of_nonneg_left (hdom T hT X) (Real.exp_pos _).le
-  have hleft := ((tendsto_heatCutoff_integral hIT).const_mul (Real.exp (-(z ^ 2) * T))).add_const
+  have hleft := ((tendsto_spatialCutoff_integral hIT).const_mul (Real.exp (-(z ^ 2) * T))).add_const
     ((1 - rho p ^ 2) * (∫ t in (0 : ℝ)..T, weightedHeatStrip p b z t))
-  have hright := (tendsto_heatCutoff_integral hI₀).add
+  have hright := (tendsto_spatialCutoff_integral hI₀).add
     (tendsto_heatCutoff_error hnonneg hdom (hD z hz) hT)
   have heq : ∀ᶠ R : ℝ in atTop,
-      (Real.exp (-(z ^ 2) * T) * ∫ X : ℝ, heatCutoff R X * fT X) +
+      (Real.exp (-(z ^ 2) * T) * ∫ X : ℝ, spatialCutoff R X * fT X) +
         (1 - rho p ^ 2) * (∫ t in (0 : ℝ)..T, weightedHeatStrip p b z t) =
-      (∫ X : ℝ, heatCutoff R X * f₀ X) +
+      (∫ X : ℝ, spatialCutoff R X * f₀ X) +
         ∫ t in (0 : ℝ)..T, Real.exp (-(z ^ 2) * t) *
-          (∫ X : ℝ, (deriv (deriv (heatCutoff R)) X + 2 * z * deriv (heatCutoff R) X) *
+          (∫ X : ℝ, (deriv (deriv (spatialCutoff R)) X + 2 * z * deriv (spatialCutoff R) X) *
             (Real.exp (z * X) * V t X)) := by
     filter_upwards [eventually_ge_atTop (max 1 (mu p))] with R hR
     have hR' : 0 < R := zero_lt_one.trans_le ((le_max_left _ _).trans hR)
-    have hcomp : HasCompactSupport (heatCutoff R) := by
-      change HasCompactSupport (fun X : ℝ ↦ heatBump (R⁻¹ • X))
-      exact heatBump.hasCompactSupport.comp_smul (inv_ne_zero hR'.ne')
-    have hh := hweak (heatCutoff R) (heatCutoff_contDiff R) hcomp z hz T hT
+    have hcomp := spatialCutoff_hasCompactSupport hR'
+    have hh := hweak (spatialCutoff R) (spatialCutoff_contDiff R) hcomp z hz T hT
     have hsource :
         (∫ t in (0 : ℝ)..T, Real.exp ((1 - z ^ 2) * t) *
-          (∫ X in logBoundary p b t..mu p, heatCutoff R X * Real.exp ((rho p + z) * X))) =
+          (∫ X in logBoundary p b t..mu p, spatialCutoff R X * Real.exp ((rho p + z) * X))) =
         ∫ t in (0 : ℝ)..T, weightedHeatStrip p b z t := by
       apply intervalIntegral.integral_congr
       intro t ht
@@ -207,7 +157,7 @@ theorem weightedHeatBalance_of_compactHeatBalance {p : Parameters} {b : ℝ → 
       have hXR : |X| ≤ R := by
         rw [abs_of_nonneg (hφ₀.trans hX.1)]
         exact hX.2.trans ((le_max_right _ _).trans hR)
-      simp only [heatCutoff_eq_one hR' hXR, one_mul]
+      simp only [spatialCutoff_eq_one hR' hXR, one_mul]
     rw [hsource] at hh
     exact hh
   have h := tendsto_nhds_unique (hleft.congr' heq) hright
