@@ -1,5 +1,7 @@
 # American Put Differential Transcendence
 
+**Alex Reddel, Anthony Sukkar, and Zachariah Shublaq** obtained these results through research with extensive use of AI.
+
 > **The American put exercise boundary and the fixed-stock price in the continuation region satisfy no nonzero polynomial differential equation in time to maturity. Both proofs are checked in Lean 4.**
 
 An American put can be exercised before expiry. Its exercise boundary $b(t)$ is the stock price that separates immediate exercise from holding the option when $t$ units of time remain. The mathematical property proved here is called *differential transcendence*.
