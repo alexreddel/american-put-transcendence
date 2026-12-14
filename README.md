@@ -42,15 +42,17 @@ Both theorems quantify over boundaries $b$ satisfying all of the following condi
 - $\lim_{t\to\infty}b(t)=b_\infty$.
 - $K-b(t)=V_b(b(t),t)$ for every $t>0$.
 
-### Differential transcendence on a set
+### Differential algebraicity and transcendence
 
-A function $f\colon\mathbb R\to\mathbb R$ is *differentially transcendental on* $I\subseteq\mathbb R$ if for every $n\in\mathbb N$ and every nonzero $Q\in\mathbb C[T,Y_0,\ldots,Y_n]$,
+A function $f\colon\mathbb R\to\mathbb R$ is *differentially algebraic on* $I\subseteq\mathbb R$ if there exist an order $n\in\mathbb N$ and a nonzero polynomial $Q\in\mathbb C[T,Y_0,\ldots,Y_n]$ such that
 
 ```math
-\exists\,t\in I,\qquad Q\bigl(t,f^{(0)}(t),\ldots,f^{(n)}(t)\bigr)\ne 0.
+\forall\,t\in I,\qquad Q\bigl(t,f^{(0)}(t),\ldots,f^{(n)}(t)\bigr)=0.
 ```
 
-Here $f^{(j)}$ denotes Lean's `iteratedDeriv j f`, with $f^{(0)}=f$, and the real arguments of $Q$ are embedded in $\mathbb C$. [Lean definition of `DifferentiallyTranscendentalOn`](AmericanPut/Boundary.lean#L76)
+Here $f^{(j)}$ denotes Lean's `iteratedDeriv j f`, with $f^{(0)}=f$, and the real arguments of $Q$ are embedded in $\mathbb C$.
+
+The negation of this condition defines *differential transcendence on* $I$. [Lean definition of `DifferentiallyTranscendentalOn`](AmericanPut/Boundary.lean#L76)
 
 ### Theorem 1. Put price at a fixed stock price
 
