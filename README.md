@@ -1,6 +1,6 @@
 # Differential Transcendence of the American Put
 
-Research by UNSW alumni **Alex Reddel, Anthony Sukkar and Zachariah Shublaq**. They derived these results with extensive AI assistance from **GPT 6.3 astra**.
+Research by UNSW alumni **Alex Reddel, Anthony Sukkar and Zachariah Shublaq**.
 
 Black–Scholes gives an explicit formula for a European put. Early exercise introduces a moving boundary for the American put. **Lean 4 verifies two differential transcendence theorems** in the no-dividend model for every positive strike, interest rate, and volatility.
 
