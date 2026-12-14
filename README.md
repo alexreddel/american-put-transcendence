@@ -1,6 +1,6 @@
 # No polynomial ODE for the American put exercise boundary
 
-Research by UNSW alumni **Alex Reddel, Anthony Sukkar, and Zachariah Shublaq**, with extensive use of AI.
+Research by UNSW alumni **Alex Reddel, Anthony Sukkar and Zachariah Shublaq**, with extensive use of AI.
 
 Black–Scholes gives an explicit formula for a European put. Early exercise introduces a moving boundary for the American put. **Lean 4 verifies two differential transcendence theorems** in the no-dividend model for every positive strike, interest rate, and volatility.
 
