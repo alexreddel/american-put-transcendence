@@ -1,0 +1,16 @@
+name = "american-put-no-closed-form"
+version = "0.1.0"
+keywords = ["math", "finance"]
+defaultTargets = ["AmericanPut"]
+
+[leanOptions]
+autoImplicit = false
+pp.unicode.fun = true
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "AmericanPut"
