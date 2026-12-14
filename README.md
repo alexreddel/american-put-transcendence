@@ -1,6 +1,6 @@
 # American Put Differential Transcendence
 
-**Alex Reddel, Anthony Sukkar, and Zachariah Shublaq** obtained these results through research with extensive use of AI.
+**Alex Reddel, Anthony Sukkar, and Zachariah Shublaq**, all UNSW students or alumni, obtained these results through research with extensive use of AI.
 
 > **The American put exercise boundary and the fixed-stock price in the continuation region satisfy no nonzero polynomial differential equation in time to maturity. Both proofs are checked in Lean 4.**
 
