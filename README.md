@@ -1,10 +1,13 @@
-# American Put Differential Transcendence
+# No polynomial ODE for the American put exercise boundary
 
-**Alex Reddel, Anthony Sukkar, and Zachariah Shublaq**, all UNSW students or alumni, obtained these results through research with extensive use of AI.
+Research by UNSW alumni **Alex Reddel, Anthony Sukkar, and Zachariah Shublaq**, with extensive use of AI.
 
-> **The American put exercise boundary and the fixed-stock price in the continuation region satisfy no nonzero polynomial differential equation in time to maturity. Both proofs are checked in Lean 4.**
+Black–Scholes gives an explicit formula for a European put. Early exercise introduces a moving boundary for the American put. **Lean 4 verifies two differential transcendence theorems** in the no-dividend model for every positive strike, interest rate, and volatility.
 
-An American put can be exercised before expiry. Its exercise boundary $b(t)$ is the stock price that separates immediate exercise from holding the option when $t$ units of time remain. The mathematical property proved here is called *differential transcendence*.
+- **Exercise boundary.** No nonzero polynomial ODE in time to maturity holds on any open interval of positive maturities.
+- **Option price.** Fix any stock price above the perpetual exercise level. No nonzero polynomial ODE in maturity holds on any open interval of positive maturities where that stock price is strictly above the exercise boundary.
+
+The exclusion holds at **every finite derivative order**, with arbitrary complex coefficients, even on arbitrarily short intervals within the stated domains. It rules out both algebraic functions of maturity and solutions of linear ODEs with rational coefficients.
 
 [Theorems](#theorems) · [Lean declarations](AmericanPut/MainTheorem.lean) · [Build and verify](#build-and-verify)
 
