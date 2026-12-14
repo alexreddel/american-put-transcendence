@@ -4,7 +4,7 @@ A Lean 4 formalization for the American put in the Black–Scholes model without
 
 ## Main theorems
 
-Both statements and proofs are in [AmericanPut/MainTheorem.lean](AmericanPut/MainTheorem.lean).
+See [Main theorem statements](THEOREMS.md) for the exact hypotheses and conclusions of the declarations in [AmericanPut/MainTheorem.lean](AmericanPut/MainTheorem.lean).
 
 | Declaration | Result |
 | --- | --- |
