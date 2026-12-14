@@ -4,24 +4,62 @@
 
 An American put can be exercised before expiry. Its exercise boundary $b(t)$ is the stock price that separates immediate exercise from holding the option when $t$ units of time remain. The mathematical property proved here is called *differential transcendence*.
 
-[Exact theorem statements](THEOREMS.md) · [Lean declarations](AmericanPut/MainTheorem.lean) · [Build and verify](#build-and-verify)
+[Theorems](#theorems) · [Lean declarations](AmericanPut/MainTheorem.lean) · [Build and verify](#build-and-verify)
 
-## What the theorems rule out
+## Theorems
 
-Even on an arbitrarily short open interval within the applicable domain, there is no identity of the form
+### Shared hypotheses
+
+In the Black–Scholes model without dividends, let $K,r,\sigma\in\mathbb R$ be the strike, interest rate, and volatility, with $K>0$, $r>0$, and $\sigma>0$. Write $t$ for time to maturity and set $b_\infty=2rK/(\sigma^2+2r)$.
+
+Let $\Phi$ be the standard normal cumulative distribution function. For $S,L,u>0$, define
 
 ```math
-Q\bigl(t,f^{(0)}(t),\ldots,f^{(n)}(t)\bigr)=0,
+\begin{aligned}
+d_2(S,L,u) &= \frac{\log(S/L)+(r-\sigma^2/2)u}{\sigma\sqrt{u}},\\
+d_1(S,L,u) &= d_2(S,L,u)+\sigma\sqrt{u}.
+\end{aligned}
 ```
 
-where $f^{(0)}=f$, $n$ is any finite derivative order, and $Q$ is any nonzero polynomial with complex coefficients. This includes linear ODEs with rational functions of maturity as coefficients, by clearing denominators.
+For a boundary $b\colon\mathbb R\to\mathbb R$, let $E(S,t)$ be the European put price and $V_b(S,t)$ the price given by the early-exercise premium formula. For $S,t>0$, these are
 
-| Function of maturity | Where the result holds | Lean theorem |
-| --- | --- | --- |
-| Exercise boundary $b(t)$ | Every nonempty open set of positive maturities. | [`theoremA`](AmericanPut/MainTheorem.lean#L20) |
-| Put price $V_b(S,t)$ at fixed stock price $S$ | For every $S>b_\infty$, on every nonempty open set where $t>0$ and $S>b(t)$. Here $b_\infty$ is the perpetual exercise boundary. | [`putPrice_differentiallyTranscendental`](AmericanPut/MainTheorem.lean#L31) |
+```math
+\begin{aligned}
+E(S,t) &= K e^{-rt}\Phi\bigl(-d_2(S,K,t)\bigr)-S\Phi\bigl(-d_1(S,K,t)\bigr),\\
+V_b(S,t) &= E(S,t)+rK\int_0^t e^{-ru}\Phi\bigl(-d_2(S,b(t-u),u)\bigr)\,du.
+\end{aligned}
+```
 
-The model has no dividends and assumes positive strike, interest rate, and volatility. Both Lean declarations take a continuous, nonincreasing boundary satisfying the early-exercise premium equation and the stated expiry, interior, and perpetual-limit conditions. The price is defined by the corresponding premium formula. [Boundary hypothesis](AmericanPut/Boundary.lean#L57) · [Full statements and formulas](THEOREMS.md)
+Both theorems quantify over boundaries $b$ satisfying all of the following conditions. [Lean definition of `IsExerciseBoundary`](AmericanPut/Boundary.lean#L57)
+
+- $b$ is continuous and nonincreasing on $[0,\infty)$.
+- $b(0)=K$ and $K>b(t)>0$ for every $t>0$.
+- $\lim_{t\to\infty}b(t)=b_\infty$.
+- $K-b(t)=V_b(b(t),t)$ for every $t>0$.
+
+### Differential transcendence on a set
+
+A function $f\colon\mathbb R\to\mathbb R$ is *differentially transcendental on* $I\subseteq\mathbb R$ if for every $n\in\mathbb N$ and every nonzero $Q\in\mathbb C[T,Y_0,\ldots,Y_n]$,
+
+```math
+\exists\,t\in I,\qquad Q\bigl(t,f^{(0)}(t),\ldots,f^{(n)}(t)\bigr)\ne 0.
+```
+
+Here $f^{(j)}$ denotes Lean's `iteratedDeriv j f`, with $f^{(0)}=f$, and the real arguments of $Q$ are embedded in $\mathbb C$. [Lean definition of `DifferentiallyTranscendentalOn`](AmericanPut/Boundary.lean#L76)
+
+### Theorem 1. Exercise boundary
+
+For every $K,r,\sigma$ and $b$ satisfying the shared hypotheses, and every nonempty set $I$ open in $\mathbb R$ with $I\subseteq(0,\infty)$, the function $t\mapsto b(t)$ is differentially transcendental on $I$. [`AmericanPut.theoremA`](AmericanPut/MainTheorem.lean#L20)
+
+### Theorem 2. Put price at a fixed stock price
+
+For every $K,r,\sigma$ and $b$ satisfying the shared hypotheses, every fixed $S\in\mathbb R$ with $S>b_\infty$, and every nonempty set $I$ open in $\mathbb R$ with
+
+```math
+I\subseteq\left\{t\in\mathbb R\mid t>0\ \text{and}\ S>b(t)\right\},
+```
+
+the function $t\mapsto V_b(S,t)$ is differentially transcendental on $I$. [`AmericanPut.putPrice_differentiallyTranscendental`](AmericanPut/MainTheorem.lean#L31)
 
 ## Build and verify
 
