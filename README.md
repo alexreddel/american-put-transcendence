@@ -96,3 +96,5 @@ LEAN
 ```
 
 These theorems depend only on Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound`.
+
+AI tools assisted with the research and Lean formalization.
