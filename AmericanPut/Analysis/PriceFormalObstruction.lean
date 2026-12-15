@@ -59,9 +59,10 @@ private theorem exists_fg_polynomialField {m : ℕ} (Q : MvPolynomial (Fin m) (P
 
 /-- The first boundary jump forces differential transcendence of the initial
 price germ after multiplication by the entire spatial kernel. -/
-theorem price_no_polynomial_baseEquation_of_first_jump {m : ℕ} (d : ℝ) (hd : d ≠ 0)
-    (κ : ℂ) (hκ : κ ≠ 0) (Y : PriceTracePair)
-    (hJump : ∀ x ∈ Ioo (0 : ℝ) 1, Y.lower (x + 1) - Y.upper (x + 1) =
+theorem price_no_polynomial_baseEquation_of_first_jump {m : ℕ} {radius : ℝ}
+    (hradius : 0 < radius) (d : ℝ) (hd : d ≠ 0)
+    (κ : ℂ) (hκ : κ ≠ 0) (Y : PriceTracePair radius)
+    (hJump : ∀ x ∈ Ioo (0 : ℝ) (min radius 1), Y.lower (x + 1) - Y.upper (x + 1) =
       Complex.I * (Real.sqrt (x + 1) : ℂ) * rayConvolution Y.upper Y.upper x)
     {A base : ℂ⟦X⟧} {r : ℝ} (hr : 0 < r) (hY : HasHalfPowerExpansion Y.upper A r)
     (hA : formalLaplace A = X ^ 3 * base) (hc : coeff 0 base ≠ 0) :
@@ -108,7 +109,7 @@ theorem price_no_polynomial_baseEquation_of_first_jump {m : ℕ} (d : ℝ) (hd :
     exact mul_ne_zero (pow_ne_zero _ X_ne_zero) hi
   have hEq : P.eval v = 0 := by
     simp only [P, MvPolynomial.eval_mul, MvPolynomial.eval_C, MvPolynomial.eval_map, hQ, mul_zero]
-  have hEqAll := rawSectorEquation_of_initial_price_jump hR P G
+  have hEqAll := rawSectorEquation_of_initial_price_jump hR hradius P G
     (fun e _ ↦ hP₀ e) (fun e _ ↦ hK e) (fun e _ ↦ continuous_polynomialKernel (Q.coeff e))
     (fun e _ _ hx ↦ polynomialKernel_eq_zero_of_nonpos (Q.coeff e) hx)
     (fun e _ ↦ hasQuadrantContinuation_polynomialKernel (Q.coeff e))

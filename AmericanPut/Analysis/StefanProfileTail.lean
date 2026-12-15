@@ -34,7 +34,7 @@ private theorem heatGaussian_le_inv_sq {h z : ℝ} (hh : 0 < h) (hz : z ≠ 0) :
       field_simp [hC.ne', hH.ne', hh.ne', hz]
       rw [Real.sq_sqrt hh.le]
 
-private theorem stefanGaussian_shift_le_inv_sq {k h T x d D : ℝ} (hk : 0 ≤ k)
+theorem stefanGaussian_shift_le_inv_sq {k h T x d D : ℝ} (hk : 0 ≤ k)
     (hh : 0 < h) (hhT : h ≤ T) (hD : |d + (k - 1) * h| ≤ D)
     (hx : 0 < |x|) (hxD : 2 * D ≤ |x|) :
     stefanGaussian k h (x + d) ≤
@@ -132,32 +132,26 @@ private theorem logStockStefanProfile_eq_source_time {p : Parameters} {b : ℝ �
     _ = _ := by rw [intervalIntegral.integral_comp_sub_left, sub_self, sub_zero]
 
 set_option maxHeartbeats 800000 in
-private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ → ℝ}
-    (hb : IsExerciseBoundary p b)
-    (hDiff : ∀ s > 0, DifferentiableAt ℝ b (s / diffusionTimeScale p))
-    {k s y : ℝ} (hk : 0 ≤ k) (hs : 0 < s) (hy : 0 < y) :
-    let a := logStockBoundary p b
-    let D (x : ℝ) := deriv (stefanGaussian k s) (a s + x) +
-      k * (∫ r in Ioo (0 : ℝ) s, deriv (stefanGaussian k (s - r))
-        (x + a s - a (max r 0)) * deriv a r)
-    HasDerivAt (logStockStefanProfile p b k s) (D y) y ∧ ContinuousAt D y := by
-  let a := logStockBoundary p b
-  let A (r : ℝ) := a (max r 0)
-  let g := deriv a
-  let w (r : ℝ) := a s - A r + (k - 1) * (s - r)
-  let F (x r : ℝ) := stefanGaussian k (s - r) (x + a s - A r) * g r
-  let F' (x r : ℝ) := deriv (stefanGaussian k (s - r)) (x + a s - A r) * g r
+/-- Differentiating a source integral at a positive spatial distance from the wall.
+The source amplitudes are independent of the velocity of the wall. -/
+theorem stefanSource_spatial_integral {a g : ℝ → ℝ} (ha : Continuous a) (hgM : Measurable g)
+    {k s y : ℝ} (hk : 0 ≤ k) (hs : 0 < s) (hy : 0 < y)
+    (hVol : IntegrableOn (fun r ↦ |g r|) (Ioo 0 s)) :
+    let D (x : ℝ) := ∫ r in Ioo (0 : ℝ) s,
+      deriv (stefanGaussian k (s - r)) (x + a s - a r) * g r
+    HasDerivAt (fun x ↦ ∫ r in Ioo (0 : ℝ) s,
+      stefanGaussian k (s - r) (x + a s - a r) * g r) (D y) y ∧ ContinuousAt D y := by
+  let w (r : ℝ) := a s - a r + (k - 1) * (s - r)
+  let F (x r : ℝ) := stefanGaussian k (s - r) (x + a s - a r) * g r
+  let F' (x r : ℝ) := deriv (stefanGaussian k (s - r)) (x + a s - a r) * g r
   let C₀ := (Real.sqrt (4 * Real.pi))⁻¹
-  have hA : Continuous A := (continuousOn_logStockBoundary hb).comp_continuous
-    (f := fun r : ℝ ↦ max r 0) (by fun_prop) (fun _ ↦ mem_Ici.mpr (le_max_right _ _))
-  have hgM : Measurable g := measurable_deriv a
   have hF (x : ℝ) : Measurable (F x) := by unfold F stefanGaussian heatGaussian; fun_prop
   have hF' (x : ℝ) : Measurable (F' x) := by
     simp_rw [F', (hasDerivAt_stefanGaussian_space _ _ _).deriv]
     unfold stefanGaussian heatGaussian
     fun_prop
   have hw : Continuous w := by unfold w; fun_prop
-  have hws : w s = 0 := by simp [w, A, max_eq_left hs.le]
+  have hws : w s = 0 := by simp [w]
   have hsmall : {r : ℝ | |w r| < y / 4} ∈ 𝓝 s := by
     have h := hw.abs.continuousAt (x := s) (Iio_mem_nhds (a := y / 4)
       (show |w s| < y / 4 by rw [hws, abs_zero]; positivity))
@@ -167,8 +161,6 @@ private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ
   let B := ((16 * C₀ * Real.sqrt s) / |y| ^ 2) + C₀ * (Real.sqrt δ)⁻¹
   have hC : 0 ≤ C := by dsimp [C, C₀]; positivity
   have hB : 0 ≤ B := by dsimp [B, C₀]; positivity
-  have hVol : IntegrableOn (fun r ↦ |g r|) (Ioo 0 s) :=
-    (intervalIntegrable_abs_deriv_logStockBoundary hb hDiff hs.le).1.1.mono_set Ioo_subset_Ioc_self
   have hcut (r : ℝ) (hr : r ∈ Ioo 0 s) (hrδ : s - r < δ) : |w r| < y / 4 := by
     apply hδsmall
     rw [mem_ball, Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr hr.2.le), neg_sub]
@@ -178,7 +170,7 @@ private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ
     simp only [F, norm_mul, Real.norm_of_nonneg (stefanGaussian_nonneg _ _ _), Real.norm_eq_abs]
     apply mul_le_mul_of_nonneg_right _ (abs_nonneg _)
     by_cases h : s - r < δ
-    · have hD : |(a s - A r) + (k - 1) * (s - r)| ≤ y / 4 := (hcut r hr h).le
+    · have hD : |(a s - a r) + (k - 1) * (s - r)| ≤ y / 4 := (hcut r hr h).le
       rw [add_sub_assoc]
       apply (stefanGaussian_shift_le_inv_sq hk hh (sub_le_self _ hr.1.le) hD
         (abs_pos.mpr hy.ne') (by rw [abs_of_pos hy]; linarith)).trans
@@ -195,7 +187,7 @@ private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ
       rw [mem_ball, Real.dist_eq] at hx
       have hx' := (abs_lt.mp hx).1
       have hw' := (abs_lt.mp hD).1
-      have hz : y / 2 ≤ |(x + a s - A r) + (k - 1) * (s - r)| := by
+      have hz : y / 2 ≤ |(x + a s - a r) + (k - 1) * (s - r)| := by
         apply le_trans _ (le_abs_self _)
         dsimp [w] at hw'
         linarith only [hx', hw']
@@ -205,9 +197,9 @@ private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ
       exact (abs_deriv_stefanGaussian_le_of_time_le _ hk hδ (le_of_not_gt h)).trans
         (le_add_of_nonneg_left (by dsimp [C₀]; positivity))
   have hder (x r : ℝ) : HasDerivAt (F · r) (F' x r) x := by
-    have hmap : HasDerivAt (fun x : ℝ ↦ x + a s - A r) 1 x :=
-      ((hasDerivAt_id x).add_const (a s)).sub_const (A r)
-    have hd := hasDerivAt_stefanGaussian_space k (s - r) (x + a s - A r)
+    have hmap : HasDerivAt (fun x : ℝ ↦ x + a s - a r) 1 x :=
+      ((hasDerivAt_id x).add_const (a s)).sub_const (a r)
+    have hd := hasDerivAt_stefanGaussian_space k (s - r) (x + a s - a r)
     simpa only [F, F', Function.comp_apply, mul_one] using
       ((hd.congr_deriv hd.deriv.symm).comp x hmap).mul_const (g r)
   have hpot := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
@@ -233,6 +225,27 @@ private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ
         fun_prop
       have hc : Continuous (F' · r) := (hDc.comp (by fun_prop)).mul continuous_const
       exact hc.continuousAt.tendsto
+  exact ⟨hpot, hcont⟩
+
+set_option maxHeartbeats 800000 in
+private theorem logStockStefanProfile_spatial_integral {p : Parameters} {b : ℝ → ℝ}
+    (hb : IsExerciseBoundary p b)
+    (hDiff : ∀ s > 0, DifferentiableAt ℝ b (s / diffusionTimeScale p))
+    {k s y : ℝ} (hk : 0 ≤ k) (hs : 0 < s) (hy : 0 < y) :
+    let a := logStockBoundary p b
+    let D (x : ℝ) := deriv (stefanGaussian k s) (a s + x) +
+      k * (∫ r in Ioo (0 : ℝ) s, deriv (stefanGaussian k (s - r))
+        (x + a s - a (max r 0)) * deriv a r)
+    HasDerivAt (logStockStefanProfile p b k s) (D y) y ∧ ContinuousAt D y := by
+  let a := logStockBoundary p b
+  let A (r : ℝ) := a (max r 0)
+  let g := deriv a
+  have hA : Continuous A := (continuousOn_logStockBoundary hb).comp_continuous
+    (f := fun r : ℝ ↦ max r 0) (by fun_prop) (fun _ ↦ mem_Ici.mpr (le_max_right _ _))
+  have hVol : IntegrableOn (fun r ↦ |g r|) (Ioo 0 s) :=
+    (intervalIntegrable_abs_deriv_logStockBoundary hb hDiff hs.le).1.1.mono_set Ioo_subset_Ioc_self
+  obtain ⟨hpot, hcont⟩ := stefanSource_spatial_integral hA (measurable_deriv a) hk hs hy hVol
+  rw [show A s = a s from congrArg a (max_eq_left hs.le)] at hpot hcont
   have hinitial (x : ℝ) : HasDerivAt (fun x : ℝ ↦ stefanGaussian k s (a s + x))
       (deriv (stefanGaussian k s) (a s + x)) x := by
     have h := hasDerivAt_stefanGaussian_space k s (a s + x)

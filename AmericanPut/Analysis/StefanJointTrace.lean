@@ -11,7 +11,7 @@ concentrates at zero uniformly in the current maturity.
 namespace AmericanPut
 
 open Filter MeasureTheory Set
-open scoped Interval Topology
+open scoped Interval NNReal Topology
 
 private def inwardSpatialDomain : Set (ℝ × ℝ) := univ ×ˢ Ioi 0
 
@@ -282,25 +282,20 @@ private theorem jointSourceDX_near_integral_eq {k B M δ : ℝ} {a g : ℝ → �
   rw [intervalIntegral.integral_congr_Ioo_of_le hδ.le (fun h hh ↦ jointSourceDX_eq hh.1 _ _ _ _),
     intervalIntegral.integral_neg, intervalIntegral.integral_add hR hJ]
 
-private noncomputable def jointProfile (k : ℝ) (a g : ℝ → ℝ) (s y : ℝ) : ℝ :=
-  stefanGaussian k s (a s + y) + k * ∫ h in (0 : ℝ)..s, jointSource k a g (s, y) h
+private noncomputable def jointProfile (k : ℝ) (f : ℝ → ℝ → ℝ) (a g : ℝ → ℝ) (s y : ℝ) : ℝ :=
+  f s y + k * ∫ h in (0 : ℝ)..s, jointSource k a g (s, y) h
 
 set_option maxHeartbeats 800000 in
-private theorem exists_tendsto_deriv_jointProfile {k t δ B M : ℝ} {a g : ℝ → ℝ}
+private theorem exists_tendsto_deriv_jointProfile {k t δ B M : ℝ} {a g : ℝ → ℝ} {f : ℝ → ℝ → ℝ}
     (hk : 0 ≤ k) (hδ : 0 < δ) (hδ₁ : δ ≤ 1) (hδt : δ < t) (hB : 0 ≤ B)
     (ha : Continuous a) (hgm : Measurable g) (hgC : ContinuousOn g (Ioi 0))
+    (hf : ∀ s > 0, Differentiable ℝ (f s))
+    (hAc : ContinuousAt (fun q : ℝ × ℝ ↦ deriv (f q.1) q.2) (t, 0))
     (hgi : IntervalIntegrable (fun r ↦ |g r|) volume 0 (t + δ))
     (hQ : ∀ᶠ q : ℝ × ℝ in 𝓝 (t, 0), ∀ h ∈ Ioc 0 δ, |jointShift k a q.1 h| ≤ B)
     (hG : ∀ᶠ q : ℝ × ℝ in 𝓝 (t, 0), ∀ h ∈ Ioc 0 δ, |g (q.1 - h)| ≤ M) :
-    ∃ L, Tendsto (fun q : ℝ × ℝ ↦ deriv (jointProfile k a g q.1) q.2)
+    ∃ L, Tendsto (fun q : ℝ × ℝ ↦ deriv (jointProfile k f a g q.1) q.2)
       (𝓝[inwardSpatialDomain] (t, 0)) (𝓝 L) := by
-  let A (q : ℝ × ℝ) :=
-    -((a q.1 + q.2 + (k - 1) * q.1) / (2 * q.1)) * stefanGaussian k q.1 (a q.1 + q.2)
-  have hAc : ContinuousAt A (t, 0) := by
-    have ht : 0 < t := hδ.trans hδt
-    have hr : 0 < Real.sqrt (4 * Real.pi * t) := Real.sqrt_pos.mpr (by positivity)
-    unfold A stefanGaussian heatGaussian
-    fun_prop (disch := positivity)
   have hR := continuousAt_jointSource_near_regular hk hδ hδt hB ha hgm hgC hQ hG
   have hJ := tendsto_jointLayerCoeff hδ hk hB ((hgC t (hδ.trans hδt)).continuousAt
       (Ioi_mem_nhds (hδ.trans hδt))) hgm
@@ -325,14 +320,59 @@ private theorem exists_tendsto_deriv_jointProfile {k t δ B M : ℝ} {a g : ℝ 
         exact ⟨sub_nonneg.mpr hqδ', by linarith⟩))
     simpa only [sub_zero, sub_sub_cancel] using (hi.comp_sub_left q.1).symm
   have hInt := jointSource_integralDX hk hB hδ hδ₁ hqδ' hq.2 ha.measurable hgm hqD hqG hqI
-  have hAd : HasDerivAt (fun y ↦ stefanGaussian k q.1 (a q.1 + y)) (A q) q.2 := by
-    simpa only [A, Function.comp_def, id_eq, mul_one] using
-      (hasDerivAt_stefanGaussian_space k q.1 (a q.1 + q.2)).comp q.2
-        ((hasDerivAt_id q.2).const_add (a q.1))
+  have hAd := (hf q.1 (hδ.trans hqδ) q.2).hasDerivAt
   have hD := (hAd.add (hInt.2.const_mul k)).deriv
-  change deriv (jointProfile k a g q.1) q.2 = _ at hD
+  change deriv (jointProfile k f a g q.1) q.2 = _ at hD
   rw [hD, jointSourceDX_near_integral_eq hk hB hδ ha.measurable hgm hqD hqG hInt.1]
   ring
+
+/-- The arbitrary free profile and the moving Gaussian layer have a joint
+continuation-side spatial derivative limit at positive wall time. -/
+theorem exists_tendsto_deriv_stefanProfileWithFree_joint {t : ℝ} {a g : ℝ → ℝ}
+    {f : ℝ → ℝ → ℝ} (ht : 0 < t) (ha : Continuous a)
+    (hLip : ∀ ε > 0, ∃ A : ℝ≥0, LipschitzOnWith A a (Ici ε))
+    (hgm : Measurable g) (hgC : ContinuousOn g (Ioi 0))
+    (hgi : ∀ T > 0, IntervalIntegrable (fun r ↦ |g r|) volume 0 T)
+    (hf : ∀ s > 0, Differentiable ℝ (f s))
+    (hAc : ContinuousAt (fun q : ℝ × ℝ ↦ deriv (f q.1) q.2) (t, 0)) :
+    ∃ L, Tendsto (fun q : ℝ × ℝ ↦ deriv (stefanProfileWithFree q.1 (f q.1)
+      (fun h ↦ a q.1 - a (q.1 - h)) (fun h ↦ g (q.1 - h))) q.2)
+      (𝓝[(univ : Set ℝ) ×ˢ Ioi (0 : ℝ)] (t, 0)) (𝓝 L) := by
+  let δ := min (t / 4) 1
+  have ht₄ : 0 < t / 4 := by positivity
+  have hδ : 0 < δ := lt_min ht₄ zero_lt_one
+  have hδ₁ : δ ≤ 1 := min_le_right _ _
+  have hδt₄ : δ ≤ t / 4 := min_le_left _ _
+  have hδt : δ < t := by linarith
+  obtain ⟨A, hA⟩ := hLip (t / 4) ht₄
+  obtain ⟨M, hM⟩ := (isCompact_Icc (a := t / 4) (b := t + δ)).exists_bound_of_continuousOn
+    (hgC.mono fun _ hq ↦ ht₄.trans_le hq.1)
+  have hwindow : ∀ᶠ q : ℝ × ℝ in 𝓝 (t, 0), t - δ < q.1 ∧ q.1 < t + δ :=
+    (continuousAt_const.eventually_lt continuous_fst.continuousAt (sub_lt_self t hδ)).and
+      (continuous_fst.continuousAt.eventually_lt continuousAt_const (lt_add_of_pos_right t hδ))
+  have hwindow' (q : ℝ × ℝ) (hq : t - δ < q.1 ∧ q.1 < t + δ) (h : ℝ) (hh : h ∈ Ioc 0 δ) :
+      q.1 - h ∈ Icc (t / 4) (t + δ) :=
+    ⟨by linarith [hq.1, hh.2], (sub_le_self _ hh.1.le).trans hq.2.le⟩
+  have hG : ∀ᶠ q : ℝ × ℝ in 𝓝 (t, 0), ∀ h ∈ Ioc 0 δ, |g (q.1 - h)| ≤ M :=
+    hwindow.mono fun q hq h hh ↦ by simpa only [Real.norm_eq_abs] using hM _ (hwindow' q hq h hh)
+  have hQ : ∀ᶠ q : ℝ × ℝ in 𝓝 (t, 0), ∀ h ∈ Ioc 0 δ, |jointShift 1 a q.1 h| ≤ (A : ℝ) / 2 := by
+    filter_upwards [hwindow] with q hq
+    intro h hh
+    have hr := (hwindow' q hq h hh).1
+    have hq' : q.1 ∈ Ici (t / 4) := hr.trans (sub_le_self _ hh.1.le)
+    have hDisp := hA.dist_le_mul q.1 hq' (q.1 - h) hr
+    rw [Real.dist_eq, Real.dist_eq, sub_sub_cancel, abs_of_pos hh.1] at hDisp
+    have hh₀ := hh.1
+    have hd : 0 < 2 * h := by positivity
+    rw [jointShift, sub_self, zero_mul, add_zero, abs_div, abs_of_pos hd]
+    exact (div_le_iff₀ hd).mpr (hDisp.trans_eq (by ring))
+  obtain ⟨L, hL⟩ := exists_tendsto_deriv_jointProfile zero_le_one hδ hδ₁ hδt
+    (show 0 ≤ (A : ℝ) / 2 by positivity) ha hgm hgC hf hAc (hgi _ (by positivity)) hQ hG
+  have he (s : ℝ) : jointProfile 1 f a g s = stefanProfileWithFree s (f s)
+      (fun h ↦ a s - a (s - h)) (fun h ↦ g (s - h)) := by
+    funext y
+    simp only [jointProfile, jointSource, one_mul, stefanProfileWithFree, stefanSource]
+  exact ⟨L, by simpa only [he, inwardSpatialDomain] using hL⟩
 
 /-- As maturity and inward spatial distance approach a point on the moving
 exercise boundary, the spatial velocity derivative approaches its Stefan trace. -/
@@ -386,11 +426,24 @@ theorem tendsto_logStockStefanProfile_deriv_at_interface {p : Parameters} {b : �
     rw [abs_div, abs_of_pos (mul_pos (by norm_num) hh.1)]
     exact (div_le_iff₀ (mul_pos (by norm_num) hh.1)).2 (hnum.trans_eq (by dsimp [B]; ring))
   have hgi := (intervalIntegrable_abs_deriv_logStockBoundary hb hDiff (T := t + δ) (by positivity)).1
+  let f (s y : ℝ) := stefanGaussian k s (a s + y)
+  let D (q : ℝ × ℝ) :=
+    -((a q.1 + q.2 + (k - 1) * q.1) / (2 * q.1)) * stefanGaussian k q.1 (a q.1 + q.2)
+  have hD (q : ℝ × ℝ) : HasDerivAt (f q.1) (D q) q.2 := by
+    simpa only [f, D, Function.comp_def, id_eq, mul_one] using
+      (hasDerivAt_stefanGaussian_space k q.1 (a q.1 + q.2)).comp q.2
+        ((hasDerivAt_id q.2).const_add (a q.1))
+  have hAc : ContinuousAt (fun q : ℝ × ℝ ↦ deriv (f q.1) q.2) (t, 0) := by
+    simp only [fun q ↦ (hD q).deriv]
+    have hr : 0 < Real.sqrt (4 * Real.pi * t) := Real.sqrt_pos.mpr (by positivity)
+    unfold D stefanGaussian heatGaussian
+    fun_prop (disch := positivity)
   obtain ⟨L, hT⟩ := exists_tendsto_deriv_jointProfile hk hδ hδ₁ hδt hB ha
-    (measurable_deriv (logStockBoundary p b)) hgC hgi hQ hG
-  have he (s : ℝ) (hs : 0 < s) : jointProfile k a g s = logStockStefanProfile p b k s := by
+    (measurable_deriv (logStockBoundary p b)) hgC
+    (fun s _ y ↦ (hD (s, y)).differentiableAt) hAc hgi hQ hG
+  have he (s : ℝ) (hs : 0 < s) : jointProfile k f a g s = logStockStefanProfile p b k s := by
     funext y
-    simp only [jointProfile, jointSource, a, g, max_eq_left hs.le, logStockStefanProfile,
+    simp only [jointProfile, jointSource, f, a, g, max_eq_left hs.le, logStockStefanProfile,
       stefanProfile, stefanSource]
   have hJ : Tendsto (fun q : ℝ × ℝ ↦ deriv (logStockStefanProfile p b k q.1) q.2)
       (𝓝[inwardSpatialDomain] (t, 0)) (𝓝 L) := by

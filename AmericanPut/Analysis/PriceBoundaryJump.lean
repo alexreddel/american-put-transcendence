@@ -49,7 +49,9 @@ private theorem quadraticTraceKernel_quad_conj (n : ℕ) (hn : 0 < n) :
   simpa only [quadraticTraceKernel, map_div₀, map_mul, Complex.conj_I, Complex.conj_ofReal,
     Complex.conj_natCast] using quadraticTraceKernel_quadrant n hn (-Complex.I)
 
-private noncomputable def boundaryPriceTrace (Y : PriceTracePair) (n : ℕ) : PriceTracePair :=
+variable {radius : ℝ}
+
+private noncomputable def boundaryPriceTrace (Y : PriceTracePair radius) (n : ℕ) : PriceTracePair radius :=
   match n with
   | 0 => Y
   | k + 1 =>
@@ -63,18 +65,18 @@ decreasing_by
   · exact Finset.Nat.antidiagonal.fst_lt _h
   · exact Finset.Nat.antidiagonal.snd_lt _h
 
-@[simp] private theorem boundaryPriceTrace_zero (Y : PriceTracePair) :
+@[simp] private theorem boundaryPriceTrace_zero (Y : PriceTracePair radius) :
     boundaryPriceTrace Y 0 = Y := by rw [boundaryPriceTrace]
 
 private theorem PriceTracePair.sum_congr {ι : Type*} (s : Finset ι)
-    {A B : ι → PriceTracePair} (h : ∀ i ∈ s, A i = B i) :
+    {A B : ι → PriceTracePair radius} (h : ∀ i ∈ s, A i = B i) :
     PriceTracePair.sum s A = PriceTracePair.sum s B := by
   have hu : (PriceTracePair.sum s A).upper = (PriceTracePair.sum s B).upper := by
     ext x
-    exact Finset.sum_congr rfl fun i hi ↦ congrArg (fun P : PriceTracePair ↦ P.upper x) (h i hi)
+    exact Finset.sum_congr rfl fun i hi ↦ congrArg (fun P : PriceTracePair radius ↦ P.upper x) (h i hi)
   have hl : (PriceTracePair.sum s A).lower = (PriceTracePair.sum s B).lower := by
     ext x
-    exact Finset.sum_congr rfl fun i hi ↦ congrArg (fun P : PriceTracePair ↦ P.lower x) (h i hi)
+    exact Finset.sum_congr rfl fun i hi ↦ congrArg (fun P : PriceTracePair radius ↦ P.lower x) (h i hi)
   generalize hA : PriceTracePair.sum s A = P at hu hl ⊢
   generalize hB : PriceTracePair.sum s B = Q at hu hl ⊢
   cases P
@@ -83,7 +85,7 @@ private theorem PriceTracePair.sum_congr {ι : Type*} (s : Finset ι)
   cases hl
   rfl
 
-private theorem boundaryPriceTrace_succ (Y : PriceTracePair) (k : ℕ) :
+private theorem boundaryPriceTrace_succ (Y : PriceTracePair radius) (k : ℕ) :
     boundaryPriceTrace Y (k + 1) =
       (PriceTracePair.sum (Finset.antidiagonal k) fun ij ↦
         (boundaryPriceTrace Y ij.1).convolve (boundaryPriceTrace Y ij.2)).mul
@@ -93,10 +95,10 @@ private theorem boundaryPriceTrace_succ (Y : PriceTracePair) (k : ℕ) :
   congr 1
   exact PriceTracePair.sum_congr _ fun ij hij ↦ dite_eq_left hij
 
-private theorem boundaryPriceTrace_jump (Y : PriceTracePair)
-    (hY : ∀ x ∈ Ioo (0 : ℝ) 1, Y.lower (x + 1) - Y.upper (x + 1) =
+private theorem boundaryPriceTrace_jump (Y : PriceTracePair radius)
+    (hY : ∀ x ∈ Ioo (0 : ℝ) (min radius 1), Y.lower (x + 1) - Y.upper (x + 1) =
       Complex.I * (Real.sqrt (x + 1) : ℂ) * rayConvolution Y.upper Y.upper x)
-    (n : ℕ) (x : ℝ) (hx : x ∈ Ioo (0 : ℝ) 1) :
+    (n : ℕ) (x : ℝ) (hx : x ∈ Ioo (0 : ℝ) (min radius 1)) :
     (boundaryPriceTrace Y n).lower (x + 1) - (boundaryPriceTrace Y n).upper (x + 1) =
       ((n : ℂ) + 1) * (boundaryPriceTrace Y (n + 1)).upper x := by
   induction n using Nat.strong_induction_on generalizing x with
@@ -125,13 +127,13 @@ private theorem boundaryPriceTrace_jump (Y : PriceTracePair)
 
 /-- A boundary trace pair with the unit quadratic jump, and its normalized
 iterates in the convolution algebra. -/
-noncomputable def boundaryPriceJumpFamily (Y : PriceTracePair)
-    (hY : ∀ x ∈ Ioo (0 : ℝ) 1, Y.lower (x + 1) - Y.upper (x + 1) =
-      Complex.I * (Real.sqrt (x + 1) : ℂ) * rayConvolution Y.upper Y.upper x) : PriceJumpFamily where
+noncomputable def boundaryPriceJumpFamily (Y : PriceTracePair radius)
+    (hY : ∀ x ∈ Ioo (0 : ℝ) (min radius 1), Y.lower (x + 1) - Y.upper (x + 1) =
+      Complex.I * (Real.sqrt (x + 1) : ℂ) * rayConvolution Y.upper Y.upper x) : PriceJumpFamily radius where
   trace := boundaryPriceTrace Y
   jump := boundaryPriceTrace_jump Y hY
 
-@[simp] theorem boundaryPriceJumpFamily_upper_zero (Y : PriceTracePair) (hY) :
+@[simp] theorem boundaryPriceJumpFamily_upper_zero (Y : PriceTracePair radius) (hY) :
     ((boundaryPriceJumpFamily Y hY).trace 0).upper = Y.upper := by
   simp [boundaryPriceJumpFamily]
 
@@ -161,7 +163,7 @@ noncomputable def priceTracePair_of_bank_identities (ρ : ℂ) (Yplus Yminus D :
         (continuous_bankKernel ρ (-Complex.I)) hYplus)
       (oppositeTraceFamily_apply_zero (bankKernel_zero ρ Complex.I)
         (bankKernel_zero ρ (-Complex.I)) hYplus₀)
-  refine ⟨Yplus, Yminus, hYplus, hlowercont, hYplusQ, hYminusQ, ?_, hY₀, ?_⟩
+  refine ⟨Yplus, Yminus, hYplus, hlowercont, hYplusQ.truncate _, hYminusQ.truncate _, ?_, hY₀, ?_⟩
   · intro x hx
     rw [hY (show x < 1 by linarith), hY₀ x hx]
   · have hh : closure (Iio (1 : ℝ)) ⊆ {x | Yplus x = Yminus x} :=
@@ -204,7 +206,7 @@ private theorem betaSectorSum_priceQuadraticKernel (U : ℕ → ℂ⟦X⟧) (k :
     rw [heq, zero_mul]
 
 /-- The analytic family has the exact normalized quadratic sectors after Laplace transform. -/
-theorem boundaryPriceJumpFamily_formalLaplace (Y : PriceTracePair) (hY)
+theorem boundaryPriceJumpFamily_formalLaplace (Y : PriceTracePair radius) (hY)
     {A base : ℂ⟦X⟧} {r : ℝ} (hr : 0 < r) (hA : HasHalfPowerExpansion Y.upper A r)
     (hbase : formalLaplace A = X ^ 3 * base) :
     ∃ R > 0, R ≤ r ∧ ∀ n,

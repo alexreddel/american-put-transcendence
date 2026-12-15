@@ -1,50 +1,66 @@
-import AmericanPut.Stochastic.Bridge
-import AmericanPut.Stochastic.PremiumRepresentation
+import AmericanPut.Stochastic.ContinuousPremium
+import AmericanPut.Stochastic.StoppingPremiumGeometry
 
-/-! # Differential transcendence for the optimal stopping model
-
-The American put value and exercise threshold come from optimal stopping
-in the usual Brownian filtration with zero dividends. The stopping model
-gives the boundary properties and early-exercise premium formula used in
-the differential transcendence theorems.
--/
+/-! # Differential transcendence in the Black–Scholes stopping model -/
 
 namespace AmericanPut.Stochastic
 
-open Analysis Set
-open MathFin.BlackScholes.AmericanPut.Boundary
+open MeasureTheory ProbabilityTheory Set
+open scoped NNReal
 
-/-- The stopping value satisfies the early-exercise premium formula. -/
-theorem hasEarlyExercisePremium (p : Parameters) : HasEarlyExercisePremium p :=
-  hasEarlyExercisePremium_of_gaussianPremium p fun _ _ htime ↦
-    canonicalPrice_eq_gaussianPremiumPut (normalizedRate_pos p.rate_pos p.volatility_pos) htime
+variable {Ω : Type*} [MeasurableSpace Ω]
 
-theorem optimalStoppingPut_eq_premiumPut (p : Parameters) {stock time : ℝ}
-    (hstock : 0 < stock) (htime : 0 < time) :
-    optimalStoppingPut p stock time = premiumPut p (optimalStoppingBoundary p) stock time :=
-  hasEarlyExercisePremium p stock hstock time htime
+section
 
-theorem optimalStoppingBoundary_isExerciseBoundary (p : Parameters) :
-    IsExerciseBoundary p (optimalStoppingBoundary p) :=
-  optimalStoppingBoundary_isExerciseBoundary_of_premium p (hasEarlyExercisePremium p)
+variable (p : Dividends.Parameters) (μ : Measure Ω) [IsProbabilityMeasure μ]
+  (W : ℝ≥0 → Ω → ℝ) (hW : IsBrownianReal W μ)
+  (hm : ∀ t, StronglyMeasurable (W t)) (hpaths : ∀ ω, Continuous (W · ω))
 
-/-- The fixed-stock optimal stopping price is differentially transcendental on
-every nonempty open set of continuation maturities. -/
-theorem optimalStoppingPut_differentiallyTranscendental (p : Parameters) (stock : ℝ)
-    (I : Set ℝ) (hI : IsOpen I) (hInonempty : I.Nonempty)
-    (hIcont : I ⊆ continuationMaturities (optimalStoppingBoundary p) stock) :
-    DifferentiallyTranscendentalOn (optimalStoppingPut p stock) I := by
-  obtain ⟨time, htime⟩ := hInonempty
-  have hstock := (perpetualBoundary_le_optimalStoppingBoundary p time).trans_lt (hIcont htime).2
-  exact optimalStoppingPut_differentiallyTranscendental_of_premium p (hasEarlyExercisePremium p)
-    stock hstock I hI ⟨time, htime⟩ hIcont
+include hW hpaths
 
-/-- The optimal stopping exercise boundary is differentially transcendental on
-every nonempty open set of positive maturities. -/
-theorem optimalStoppingBoundary_differentiallyTranscendental (p : Parameters) (I : Set ℝ)
-    (hI : IsOpen I) (hInonempty : I.Nonempty) (hIpos : I ⊆ Ioi 0) :
-    DifferentiallyTranscendentalOn (optimalStoppingBoundary p) I :=
-  optimalStoppingBoundary_differentiallyTranscendental_of_premium p (hasEarlyExercisePremium p)
-    I hI hInonempty hIpos
+private theorem natural_premium_and_boundary :
+    let F := Filtration.natural W hm
+    Measurable W.uncurry ∧
+    (∀ stock > 0, ∀ t > 0, Dividends.premiumPut p (brownianExerciseBoundary p μ F W) stock t =
+      optimalStoppingPut p μ F W stock t.toNNReal) ∧
+    Dividends.IsExerciseBoundary p (brownianExerciseBoundary p μ F W) := by
+  let F := Filtration.natural W hm
+  have hWm : Measurable W.uncurry :=
+    measurable_uncurry_of_continuous_of_measurable hpaths (fun t ↦ (hm t).measurable)
+  have hrep (stock : ℝ) (hs : 0 < stock) (t : ℝ) (ht : 0 < t) :
+      Dividends.premiumPut p (brownianExerciseBoundary p μ F W) stock t =
+        optimalStoppingPut p μ F W stock t.toNNReal := by
+    have he := premiumPut_eq_optimalStoppingPut_natural p μ W hW hm hWm hs
+      (Real.toNNReal_pos.mpr ht)
+    simpa only [Real.coe_toNNReal t ht.le] using he
+  have hM := martingale_brownianExponential_natural hW.toIsPreBrownianReal hm
+    (-Dividends.perpetualExponent p * p.volatility)
+  exact ⟨hWm, hrep, brownianExerciseBoundary_isExerciseBoundary_of_premium_representation
+    p μ F W hWm hW (Filtration.stronglyAdapted_natural hm) hpaths hM hrep⟩
+
+/-- The Black–Scholes American put value at a fixed spot is differentially
+transcendental on every nonempty open set of continuation maturities.
+The dividend yield may be any nonnegative constant. -/
+theorem optimalStoppingPut_differentiallyTranscendental
+    {stock : ℝ} {I : Set ℝ} (hI : IsOpen I) (hne : I.Nonempty)
+    (hsub : I ⊆ Dividends.continuationMaturities
+      (brownianExerciseBoundary p μ (Filtration.natural W hm) W) stock) :
+    DifferentiallyTranscendentalOn
+      (fun t ↦ optimalStoppingPut p μ (Filtration.natural W hm) W stock t.toNNReal) I := by
+  obtain ⟨hWm, hrep, hb⟩ := natural_premium_and_boundary p μ W hW hm hpaths
+  exact optimalStoppingPut_differentiallyTranscendental_of_premium_representation
+    p μ (Filtration.natural W hm) W hWm hW hb hrep hI hne hsub
+
+/-- The Black–Scholes American put exercise boundary is differentially
+transcendental on every nonempty open set of positive maturities.
+The dividend yield may be any nonnegative constant. -/
+theorem brownianExerciseBoundary_differentiallyTranscendental
+    {I : Set ℝ} (hI : IsOpen I) (hne : I.Nonempty) (hpos : I ⊆ Ioi 0) :
+    DifferentiallyTranscendentalOn (brownianExerciseBoundary p μ (Filtration.natural W hm) W) I := by
+  obtain ⟨hWm, hrep, hb⟩ := natural_premium_and_boundary p μ W hW hm hpaths
+  exact brownianExerciseBoundary_differentiallyTranscendental_of_premium_representation
+    p μ (Filtration.natural W hm) W hWm hW hb hrep hI hne hpos
+
+end
 
 end AmericanPut.Stochastic

@@ -20,7 +20,7 @@ private theorem ofReal_mem_sector {δ t : ℝ} (ht : t ∈ Ioo (0 : ℝ) δ) :
     (t : ℂ) ∈ timeSector δ := by
   exact ⟨by simpa using ht.1, by simpa [Real.norm_eq_abs, abs_of_pos ht.1] using ht.2⟩
 
-private theorem disk_midpoint_subset_sector {δ : ℝ} (hδ : 0 < δ) :
+theorem disk_midpoint_subset_sector {δ : ℝ} (hδ : 0 < δ) :
     ball ((δ / 2 : ℝ) : ℂ) (δ / 8) ⊆ timeSector δ := by
   intro z hz
   have hn : ‖z - ((δ / 2 : ℝ) : ℂ)‖ < δ / 8 := mem_ball_iff_norm.mp hz
@@ -74,7 +74,7 @@ theorem exists_analytic_profile_of_real_mild {δ C A M L R : ℝ} (k : ℂ)
       (continuousOn_univ.mp (analyticOnNhd_dirichletNonlinearity k).continuousOn)
       hC hL hK hM hLip hsmall hv hw hvR hwR hvEq hwEq⟩
 
-private theorem exists_short_sector {ε C A M L R : ℝ} (hε : 0 < ε) (hR : A < R) :
+theorem exists_short_sector {ε C A M L R : ℝ} (hε : 0 < ε) (hR : A < R) :
     ∃ δ ∈ Ioc 0 (min ε 1), A + 2 * C * Real.sqrt δ * M ≤ R ∧
       2 * C * Real.sqrt δ * L < 1 := by
   have h₁ : ContinuousAt (fun d : ℝ ↦ A + 2 * C * Real.sqrt d * M) 0 := by fun_prop

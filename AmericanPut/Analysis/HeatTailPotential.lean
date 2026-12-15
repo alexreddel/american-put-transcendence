@@ -106,60 +106,75 @@ theorem continuousOn_heatTailPotential (z : ℝ) {c : ℝ → ℝ} (hc : Continu
     have h := ((htail.comp (x := (t, x)) hmap).const_mul (Real.exp r)).tendsto
     exact h.mono_left nhdsWithin_le_nhds
 
-private theorem exists_bound_heatTailKernel {c : ℝ → ℝ} (hc : Continuous c)
-    {K : Set ((ℝ × ℝ) × ℝ)} (hK : IsCompact K)
-    (hsep : ∀ q ∈ K, q.1.1 = q.2 → q.1.2 < c q.2) {f : ℝ → ℝ → ℝ → ℝ}
-    (hcont : ∀ t a x : ℝ, (t = 0 → x < a) →
-      ContinuousAt (fun q : ℝ × ℝ × ℝ ↦ f q.2.1 q.1 q.2.2) (t, a, x)) :
-    ∃ B : ℝ, ∀ q ∈ K, ‖Real.exp q.2 * f (c q.2) (q.1.1 - q.2) q.1.2‖ ≤ B := by
-  apply hK.exists_bound_of_continuousOn
-  intro q hq
-  apply ContinuousAt.continuousWithinAt
-  have hmap : ContinuousAt (fun v : (ℝ × ℝ) × ℝ ↦ (v.1.1 - v.2, c v.2, v.1.2)) q := by
-    fun_prop
-  have hE : ContinuousAt (fun v : (ℝ × ℝ) × ℝ ↦ Real.exp v.2) q := by fun_prop
-  have hV := (hcont _ _ _ (fun h ↦ hsep q hq (sub_eq_zero.mp h))).comp (x := q) hmap
-  exact hE.mul (by simpa only [Function.comp_def] using hV)
-
-/-- The heat potential solves the homogeneous heat equation to the left of
-the current cutoff. Earlier source times need no spatial separation. -/
-theorem hasDerivAt_heatTailPotential_heat_explicit (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
-    {t x : ℝ} (ht : 0 < t) (hx : x < c t) :
+/-- A bounded measurable cutoff gives the local homogeneous heat equation
+where the observation point stays separated from the source at nearby times. -/
+theorem hasDerivAt_heatTailPotential_heat_explicit_of_separated (z : ℝ) {c : ℝ → ℝ}
+    (hc : Measurable c) (hB : ∀ T ≥ 0, ∃ C, ∀ s ∈ Icc 0 T, |c s| ≤ C)
+    {t x : ℝ} (ht : 0 < t)
+    (hx : ∃ d > 0, ∀ᶠ s in 𝓝 t, x + d ≤ c s) :
     let B := ∫ r in (0 : ℝ)..t, Real.exp r * heatTailExtensionDxx z (c r) (t - r) x
     ∃ A : ℝ, HasDerivAt (fun s ↦ heatTailPotential z c s x) B t ∧
       HasDerivAt (heatTailPotential z c t) A x ∧
       HasDerivAt (deriv (heatTailPotential z c t)) B x := by
-  let U : Set (ℝ × ℝ) := {q | 0 < q.1 ∧ q.2 < c q.1}
-  have hU : IsOpen U := by
-    unfold U
-    exact (isOpen_lt (continuous_const : Continuous (fun _ : ℝ × ℝ ↦ (0 : ℝ))) continuous_fst).inter
-      (isOpen_lt continuous_snd (hc.comp continuous_fst))
-  obtain ⟨r, hr, hrU⟩ := Metric.mem_nhds_iff.1 (hU.mem_nhds (show (t, x) ∈ U from ⟨ht, hx⟩))
-  let δ := r / 2
-  have hδ : 0 < δ := half_pos hr
-  have hδr : δ < r := half_lt_self hr
+  obtain ⟨d, hd, hsep⟩ := hx
+  obtain ⟨r, hr, hsepR⟩ := Metric.mem_nhds_iff.mp hsep
+  let δ := min r d / 4
+  have hδ : 0 < δ := div_pos (lt_min hr hd) (by norm_num)
+  have hδr : 2 * δ < r := by
+    dsimp [δ]
+    linarith only [min_le_left r d, hr]
+  have hδd : δ < d := by
+    dsimp [δ]
+    linarith only [min_le_right r d, hd]
   let T := t + δ
-  let K := closedBall (t, x) δ ×ˢ Icc (0 : ℝ) T
-  have hK : IsCompact K := (isCompact_closedBall (t,x) δ).prod isCompact_Icc
-  have hKU : closedBall (t, x) δ ⊆ U := fun q hq ↦
-    hrU (Metric.mem_ball.mpr ((Metric.mem_closedBall.mp hq).trans_lt hδr))
-  have hsep : ∀ q ∈ K, q.1.1 = q.2 → q.1.2 < c q.2 := by
-    intro q hq he
-    rw [← he]
-    exact (hKU hq.1).2
+  obtain ⟨C, hC⟩ := hB T (by dsimp [T]; positivity)
+  let Z := ((closedBall (t, x) δ ×ˢ Icc (0 : ℝ) T) ×ˢ Icc (-C) C) ∩
+    {k : ((ℝ × ℝ) × ℝ) × ℝ | 2 * δ ≤ |k.1.2 - t| ∨ x + d ≤ k.2}
+  have hZ : IsCompact Z := by
+    apply ((isCompact_closedBall (t,x) δ).prod isCompact_Icc |>.prod isCompact_Icc).inter_right
+    exact (isClosed_le continuous_const
+      ((continuous_snd.comp continuous_fst).sub continuous_const).abs).union
+      (isClosed_le continuous_const continuous_snd)
+  have hdiag (k : ((ℝ × ℝ) × ℝ) × ℝ) (hk : k ∈ Z)
+      (he : k.1.1.1 - k.1.2 = 0) : k.1.1.2 < k.2 := by
+    have hq : dist k.1.1 (t, x) ≤ δ := Metric.mem_closedBall.mp hk.1.1.1
+    rw [Prod.dist_eq, max_le_iff, Real.dist_eq, Real.dist_eq] at hq
+    rcases hk.2 with hfar | hspace
+    · rw [← sub_eq_zero.mp he] at hfar
+      linarith only [hfar, hq.1, hδ]
+    · have hx' := (abs_le.mp hq.2).2
+      linarith only [hx', hspace, hδd]
+  have hmem (q : ℝ × ℝ) (hq : q ∈ closedBall (t, x) δ) (s : ℝ) (hs : s ∈ Icc 0 T) :
+      ((q, s), c s) ∈ Z := by
+    refine ⟨⟨⟨hq, hs⟩, abs_le.mp (hC s hs)⟩, ?_⟩
+    rcases le_or_gt (2 * δ) |s - t| with hf | hn
+    · exact Or.inl hf
+    · exact Or.inr (hsepR (Metric.mem_ball.mpr (by rw [Real.dist_eq]; exact hn.trans hδr)))
+  have hKernelBound {f : ℝ → ℝ → ℝ → ℝ}
+      (hf : ∀ l c x : ℝ, (l = 0 → x < c) →
+        ContinuousAt (fun q : ℝ × ℝ × ℝ ↦ f q.2.1 q.1 q.2.2) (l, c, x)) :
+      ∃ B, ∀ k ∈ Z, ‖Real.exp k.1.2 * f k.2 (k.1.1.1 - k.1.2) k.1.1.2‖ ≤ B := by
+    apply hZ.exists_bound_of_continuousOn
+    intro k hk
+    let m (k : ((ℝ × ℝ) × ℝ) × ℝ) := (k.1.1.1 - k.1.2, k.2, k.1.1.2)
+    have hm : Continuous m := by unfold m; fun_prop
+    have hmap := (hf _ _ _ (hdiag k hk)).comp (x := k) hm.continuousAt
+    have he : Continuous (fun k : ((ℝ × ℝ) × ℝ) × ℝ ↦ Real.exp k.1.2) :=
+      Real.continuous_exp.comp (continuous_snd.comp continuous_fst)
+    exact (he.continuousAt.mul hmap).continuousWithinAt
   let F (q : ℝ × ℝ) (s : ℝ) := Real.exp s * heatTailExtension z (c s) (q.1 - s) q.2
   let G (q : ℝ × ℝ) (s : ℝ) := Real.exp s * heatTailExtensionDx z (c s) (q.1 - s) q.2
   let H (q : ℝ × ℝ) (s : ℝ) := Real.exp s * heatTailExtensionDxx z (c s) (q.1 - s) q.2
-  obtain ⟨B₁, h₁⟩ := exists_bound_heatTailKernel hc hK hsep
-    (fun t a y h ↦ continuousAt_heatTailExtension z h)
-  obtain ⟨B₂, h₂⟩ := exists_bound_heatTailKernel hc hK hsep
-    (fun t a y h ↦ continuousAt_heatTailExtensionDx z h)
-  obtain ⟨B₃, h₃⟩ := exists_bound_heatTailKernel hc hK hsep
-    (fun t a y h ↦ continuousAt_heatTailExtensionDxx z h)
+  obtain ⟨B₁, h₁⟩ := hKernelBound (f := heatTailExtension z)
+    (fun _ _ _ h ↦ continuousAt_heatTailExtension z h)
+  obtain ⟨B₂, h₂⟩ := hKernelBound (f := heatTailExtensionDx z)
+    (fun _ _ _ h ↦ continuousAt_heatTailExtensionDx z h)
+  obtain ⟨B₃, h₃⟩ := hKernelBound (f := heatTailExtensionDxx z)
+    (fun _ _ _ h ↦ continuousAt_heatTailExtensionDxx z h)
   let B := max B₁ (max B₂ B₃)
   have hbound (q : ℝ × ℝ) (hq : q ∈ closedBall (t, x) δ) (s : ℝ) (hs : s ∈ Ioc 0 T) :
       ‖F q s‖ ≤ B ∧ ‖G q s‖ ≤ B ∧ ‖H q s‖ ≤ B := by
-    have hk : (q,s) ∈ K := ⟨hq, ⟨hs.1.le, hs.2⟩⟩
+    have hk := hmem q hq s ⟨hs.1.le, hs.2⟩
     exact ⟨(h₁ _ hk).trans (le_max_left _ _),
       (h₂ _ hk).trans ((le_max_left _ _).trans (le_max_right _ _)),
       (h₃ _ hk).trans ((le_max_right _ _).trans (le_max_right _ _))⟩
@@ -186,7 +201,7 @@ theorem hasDerivAt_heatTailPotential_heat_explicit (z : ℝ) {c : ℝ → ℝ} (
     · intro s hs u hu
       have hcut : u - s = 0 → x < c s := by
         intro he
-        exact hsep ((u,x),s) ⟨htx u hu, ⟨hs.1.le,hs.2⟩⟩ (sub_eq_zero.mp he)
+        exact hdiag (((u,x),s), c s) (hmem (u,x) (htx u hu) s ⟨hs.1.le,hs.2⟩) he
       have h := (hasDerivAt_heatTailExtension_time z hcut).comp u ((hasDerivAt_id u).sub_const s)
       simpa only [F,H, mul_one, Function.comp_def, id_eq] using h.const_mul (Real.exp s)
   have hspace (y : ℝ) (hy : y ∈ ball x δ) : HasDerivAt (heatTailPotential z c t)
@@ -222,6 +237,24 @@ theorem hasDerivAt_heatTailPotential_heat_explicit (z : ℝ) {c : ℝ → ℝ} (
     exact heatTailPotential_eq_fixed z c (show 0 < u from hu₀).le huT x
   · filter_upwards [ball_mem_nhds x hδ] with y hy
     exact (hspace y hy).deriv
+
+/-- The heat potential solves the homogeneous heat equation to the left of
+the current cutoff. Earlier source times need no spatial separation. -/
+theorem hasDerivAt_heatTailPotential_heat_explicit (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
+    {t x : ℝ} (ht : 0 < t) (hx : x < c t) :
+    let B := ∫ r in (0 : ℝ)..t, Real.exp r * heatTailExtensionDxx z (c r) (t - r) x
+    ∃ A : ℝ, HasDerivAt (fun s ↦ heatTailPotential z c s x) B t ∧
+      HasDerivAt (heatTailPotential z c t) A x ∧
+      HasDerivAt (deriv (heatTailPotential z c t)) B x := by
+  refine hasDerivAt_heatTailPotential_heat_explicit_of_separated z hc.measurable ?_ ht ?_
+  · intro T _
+    obtain ⟨C, hC⟩ := (isCompact_Icc : IsCompact (Icc (0 : ℝ) T)).exists_bound_of_continuousOn
+      hc.continuousOn
+    exact ⟨C, fun s hs ↦ by simpa only [Real.norm_eq_abs] using hC s hs⟩
+  · obtain ⟨y, hxy, hyc⟩ := exists_between hx
+    refine ⟨y - x, sub_pos.mpr hxy, ?_⟩
+    filter_upwards [continuousAt_const.eventually_lt hc.continuousAt hyc] with s hs
+    exact (by simpa only [add_sub_cancel] using hs.le)
 
 theorem hasDerivAt_heatTailPotential_heat (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
     {t x : ℝ} (ht : 0 < t) (hx : x < c t) :

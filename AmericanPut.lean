@@ -1,14 +1,9 @@
-import AmericanPut.BoundaryMildReduction
-import AmericanPut.TheoremA
-import AmericanPut.Analysis.BankIdentity
-import AmericanPut.Analysis.PerpetualHeatCutoff
-import AmericanPut.Analysis.StefanTrace
+import AmericanPut.MainTheorem
+import AmericanPut.Dividends
 import AmericanPut.Stochastic.MainTheorem
 
-/-!
-# American put formalization
+/-! # Differential transcendence of the American put
 
-`AmericanPut.Stochastic.MainTheorem` states the results for the optimal
-stopping model. `AmericanPut.MainTheorem` states their premium-equation
-form. This entry module also imports supporting analytic results.
+The Black–Scholes stopping theorems for all nonnegative dividend yields, and the
+analytic price and boundary results used in their proofs.
 -/

@@ -2,6 +2,7 @@ import AmericanPut.Analysis.GaussianTimeLebesguePoint
 import AmericanPut.Analysis.StefanProfile
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.Analysis.Calculus.LHopital
+import Mathlib.Analysis.Calculus.Deriv.Shift
 
 /-!
 # One-sided derivative of the Gaussian velocity potential
@@ -402,17 +403,11 @@ theorem stefanProfile_inward_trace_at_lebesguePoint {k s center B : ℝ} {d g : 
   rw [he]
   exact hDQ
 
-/-- At a continuous elapsed-time velocity, the one-sided Lebesgue-point
-conditions follow from continuity at zero. -/
-theorem stefanProfile_inward_trace {k s center B : ℝ} {d g : ℝ → ℝ}
-    (hk : 0 ≤ k) (hs : 0 < s) (hB : 0 ≤ B) (hdm : Measurable d) (hgm : Measurable g)
-    (hD : ∀ h ∈ Ioc 0 s, |d h + (k - 1) * h| ≤ B * h)
-    (hgc : ContinuousWithinAt g (Ici 0) 0)
-    (hgi : ∀ δ, 0 < δ → δ ≤ s → IntervalIntegrable (fun h ↦ |g h|) volume δ s)
-    (hstop : ∀ y < 0, stefanProfile k s center d g y = 0) :
-    stefanProfile k s center d g 0 = 0 ∧
-      Tendsto (deriv (stefanProfile k s center d g)) (𝓝[>] 0) (𝓝 (-k * g 0)) ∧
-      HasDerivWithinAt (stefanProfile k s center d g) (-k * g 0) (Ici 0) 0 := by
+private theorem stefan_localMeans_of_continuousWithinAt {s : ℝ} {g : ℝ → ℝ}
+    (hs : 0 < s) (hgm : Measurable g) (hgc : ContinuousWithinAt g (Ici 0) 0) :
+    (∃ δ ∈ Ioc 0 s, δ ≤ 1 ∧ ∃ M ≥ 0, ∀ h ∈ Ioc 0 δ, |g h| ≤ M) ∧
+      (∀ ε > 0, ∃ δ ∈ Ioc 0 s, ∀ t ∈ Icc 0 δ,
+        (∫ h in (0 : ℝ)..t, |g h - g 0|) ≤ ε * t) := by
   have hclose (η : ℝ) (hη : 0 < η) : ∃ δ ∈ Ioc 0 s, δ ≤ 1 ∧
       ∀ h ∈ Icc 0 δ, |g h - g 0| ≤ η := by
     obtain ⟨r, hr, hball⟩ := Metric.continuousWithinAt_iff.mp hgc η hη
@@ -435,15 +430,179 @@ theorem stefanProfile_inward_trace {k s center B : ℝ} {d g : ℝ → ℝ}
     have hb (h : ℝ) (hh : h ∈ Ioc 0 t) : |g h - g 0| ≤ ε := hclose' h ⟨hh.1.le, hh.2.trans ht.2⟩
     have hi : IntervalIntegrable (fun h ↦ |g h - g 0|) volume 0 t := by
       rw [intervalIntegrable_iff_integrableOn_Ioc_of_le ht.1]
+      have hm : Measurable (fun h ↦ |g h - g 0|) := by
+        simpa only [Real.norm_eq_abs] using (hgm.sub_const (g 0)).norm
       refine (intervalIntegrable_const (μ := volume) (a := 0) (b := t) (c := ε)).1.mono'
-        (show Measurable (fun h ↦ |g h - g 0|) by fun_prop).aestronglyMeasurable ?_
+        hm.aestronglyMeasurable ?_
       filter_upwards [ae_restrict_mem measurableSet_Ioc] with h hh
       simpa only [Real.norm_eq_abs, abs_abs] using hb h hh
     have h := intervalIntegral.integral_mono_on_of_le_Ioo ht.1 hi intervalIntegrable_const
       (fun h hh ↦ hb h ⟨hh.1, hh.2.le⟩)
     simpa [mul_comm] using h
+  exact ⟨hloc, hmean⟩
+
+/-- At a continuous elapsed-time velocity, the one-sided Lebesgue-point
+conditions follow from continuity at zero. -/
+theorem stefanProfile_inward_trace {k s center B : ℝ} {d g : ℝ → ℝ}
+    (hk : 0 ≤ k) (hs : 0 < s) (hB : 0 ≤ B) (hdm : Measurable d) (hgm : Measurable g)
+    (hD : ∀ h ∈ Ioc 0 s, |d h + (k - 1) * h| ≤ B * h)
+    (hgc : ContinuousWithinAt g (Ici 0) 0)
+    (hgi : ∀ δ, 0 < δ → δ ≤ s → IntervalIntegrable (fun h ↦ |g h|) volume δ s)
+    (hstop : ∀ y < 0, stefanProfile k s center d g y = 0) :
+    stefanProfile k s center d g 0 = 0 ∧
+      Tendsto (deriv (stefanProfile k s center d g)) (𝓝[>] 0) (𝓝 (-k * g 0)) ∧
+      HasDerivWithinAt (stefanProfile k s center d g) (-k * g 0) (Ici 0) 0 := by
+  obtain ⟨hloc, hmean⟩ := stefan_localMeans_of_continuousWithinAt hs hgm hgc
   obtain ⟨hzero, hlim, htrace, _⟩ :=
     stefanProfile_inward_trace_at_lebesguePoint hk hs hB hdm hgm hD hloc hmean hgi hstop
   exact ⟨hzero, hlim, htrace⟩
+
+/-- The Gaussian velocity layer with killing rate one and an arbitrary free
+spatial profile at the observation time. -/
+noncomputable def stefanProfileWithFree (s : ℝ) (f d g : ℝ → ℝ) (y : ℝ) : ℝ :=
+  f y + ∫ h in (0 : ℝ)..s, stefanSource 1 d g y h
+
+/-- The ordinary spatial derivative part of the modified profile's wall trace. -/
+noncomputable def stefanRegularWithFree (s : ℝ) (f d g : ℝ → ℝ) : ℝ :=
+  deriv f 0 + stefanTraceRegular 1 s 0 d g
+
+set_option maxHeartbeats 800000 in
+private theorem tendsto_deriv_stefanProfileWithFree_right {s B : ℝ} {f d g : ℝ → ℝ}
+    (hs : 0 < s) (hB : 0 ≤ B) (hdm : Measurable d) (hgm : Measurable g)
+    (hD : ∀ h ∈ Ioc 0 s, |d h| ≤ B * h) (hf : Differentiable ℝ f)
+    (hfc : ContinuousAt (deriv f) 0)
+    (hloc : ∃ δ ∈ Ioc 0 s, δ ≤ 1 ∧ ∃ M ≥ 0, ∀ h ∈ Ioc 0 δ, |g h| ≤ M)
+    (hmean : ∀ ε > 0, ∃ δ ∈ Ioc 0 s, ∀ t ∈ Icc 0 δ,
+      (∫ h in (0 : ℝ)..t, |g h - g 0|) ≤ ε * t)
+    (hgi : ∀ δ, 0 < δ → δ ≤ s → IntervalIntegrable (fun h ↦ |g h|) volume δ s) :
+    Tendsto (deriv (stefanProfileWithFree s f d g)) (𝓝[>] 0)
+      (𝓝 (stefanRegularWithFree s f d g - g 0 / 2)) ∧
+      (∀ y > 0, DifferentiableAt ℝ (stefanProfileWithFree s f d g) y) ∧
+      ContinuousAt (stefanProfileWithFree s f d g) 0 := by
+  let A := stefanProfile 1 s 0 d g
+  let B₀ := stefanGaussian 1 s
+  let L := stefanProfileWithFree s f d g
+  have hA := tendsto_deriv_stefanProfile_right (k := 1) (center := 0) zero_le_one hs hB hdm hgm
+    (by simpa only [sub_self, zero_mul, add_zero] using hD) hloc hmean hgi
+  have hB₀ (y : ℝ) : HasDerivAt B₀ (-(y / (2 * s)) * B₀ y) y := by
+    simpa only [B₀, sub_self, zero_mul, add_zero] using hasDerivAt_stefanGaussian_space 1 s y
+  have hBc : ContinuousAt (deriv B₀) 0 := by
+    have he : deriv B₀ = fun y ↦ -(y / (2 * s)) * B₀ y := funext fun y ↦ (hB₀ y).deriv
+    rw [he]
+    exact ((continuous_id.div_const (2 * s)).neg.continuousAt).mul (hB₀ 0).continuousAt
+  have hBzero : deriv B₀ 0 = 0 := by rw [(hB₀ 0).deriv, zero_div, neg_zero, zero_mul]
+  have he : L = fun y ↦ f y + (A y - B₀ y) := by
+    funext y
+    simp only [L, A, B₀, stefanProfileWithFree, stefanProfile, zero_add, one_mul, add_sub_cancel_left]
+  have hD₀ (y : ℝ) (hy : 0 < y) : HasDerivAt L (deriv f y + (deriv A y - deriv B₀ y)) y := by
+    rw [he]
+    exact (hf y).hasDerivAt.add ((hA.2.1 y hy).hasDerivAt.sub (hB₀ y).differentiableAt.hasDerivAt)
+  have hT := (hfc.continuousWithinAt (s := Ioi (0 : ℝ))).tendsto.add
+    (hA.1.sub (hBc.continuousWithinAt (s := Ioi (0 : ℝ))).tendsto)
+  have hlim : Tendsto (deriv L) (𝓝[>] (0 : ℝ))
+      (𝓝 (stefanRegularWithFree s f d g - g 0 / 2)) := by
+    have hv : deriv f 0 + (stefanTraceRegular 1 s 0 d g - 1 * (g 0 / 2) - deriv B₀ 0) =
+        stefanRegularWithFree s f d g - g 0 / 2 := by rw [hBzero, stefanRegularWithFree]; ring
+    rw [hv] at hT
+    apply hT.congr'
+    filter_upwards [self_mem_nhdsWithin (s := Ioi (0 : ℝ))] with y hy
+    exact (hD₀ y hy).deriv.symm
+  refine ⟨hlim, fun y hy ↦ (hD₀ y hy).differentiableAt, ?_⟩
+  change ContinuousAt L 0
+  rw [he]
+  exact (hf 0).continuousAt.add (hA.2.2.sub (hB₀ 0).continuousAt)
+
+set_option maxHeartbeats 800000 in
+/-- The Gaussian jump with a smooth free term. Vanishing on the stopped side
+identifies the regular trace and the inward derivative. -/
+theorem stefanProfileWithFree_inward_trace_at_lebesguePoint {s B : ℝ} {f d g : ℝ → ℝ}
+    (hs : 0 < s) (hB : 0 ≤ B) (hdm : Measurable d) (hgm : Measurable g)
+    (hD : ∀ h ∈ Ioc 0 s, |d h| ≤ B * h) (hf : Differentiable ℝ f)
+    (hfc : ContinuousAt (deriv f) 0)
+    (hloc : ∃ δ ∈ Ioc 0 s, δ ≤ 1 ∧ ∃ M ≥ 0, ∀ h ∈ Ioc 0 δ, |g h| ≤ M)
+    (hmean : ∀ ε > 0, ∃ δ ∈ Ioc 0 s, ∀ t ∈ Icc 0 δ,
+      (∫ h in (0 : ℝ)..t, |g h - g 0|) ≤ ε * t)
+    (hgi : ∀ δ, 0 < δ → δ ≤ s → IntervalIntegrable (fun h ↦ |g h|) volume δ s)
+    (hstop : ∀ y < 0, stefanProfileWithFree s f d g y = 0) :
+    stefanProfileWithFree s f d g 0 = 0 ∧
+      Tendsto (deriv (stefanProfileWithFree s f d g)) (𝓝[>] 0) (𝓝 (-g 0)) ∧
+      HasDerivWithinAt (stefanProfileWithFree s f d g) (-g 0) (Ici 0) 0 ∧
+      stefanRegularWithFree s f d g = -(g 0 / 2) := by
+  let d' := fun h ↦ -d h
+  let f' := fun y ↦ f (-y)
+  have hdm' : Measurable d' := hdm.neg
+  have hf' : Differentiable ℝ f' := hf.comp differentiable_neg
+  have hfc' : ContinuousAt (deriv f') 0 := by
+    have he : deriv f' = fun y ↦ -deriv f (-y) := funext fun y ↦ deriv_comp_neg _ y
+    rw [he]
+    exact (hfc.comp_of_eq continuous_neg.continuousAt (neg_zero)).neg
+  have hsrc (y h : ℝ) : stefanSource 1 d' g y h = stefanSource 1 d g (-y) h := by
+    rw [stefanSource, stefanSource,
+      show y + d' h = -(-y + d h) - 2 * ((1 : ℝ) - 1) * h by dsimp [d']; ring,
+      stefanGaussian_reflect]
+  have hreflect (y : ℝ) : stefanProfileWithFree s f' d' g y = stefanProfileWithFree s f d g (-y) := by
+    simp only [stefanProfileWithFree, f', hsrc]
+  have hRight := tendsto_deriv_stefanProfileWithFree_right hs hB hdm hgm hD hf hfc hloc hmean hgi
+  have hLeft := tendsto_deriv_stefanProfileWithFree_right hs hB hdm' hgm
+    (fun h hh ↦ by simpa only [d', abs_neg] using hD h hh) hf' hfc' hloc hmean hgi
+  have hconst : Tendsto (deriv (stefanProfileWithFree s f' d' g)) (𝓝[>] 0) (𝓝 0) := by
+    apply (tendsto_const_nhds : Tendsto (fun _ : ℝ ↦ (0 : ℝ)) (𝓝[>] 0) (𝓝 0)).congr'
+    filter_upwards [self_mem_nhdsWithin] with y hy
+    have he : stefanProfileWithFree s f' d' g =ᶠ[𝓝 y] fun _ : ℝ ↦ (0 : ℝ) := by
+      filter_upwards [Ioi_mem_nhds (show 0 < y from hy)] with z hz
+      rw [hreflect, hstop (-z) (neg_lt_zero.mpr hz)]
+    exact ((hasDerivAt_const y (0 : ℝ)).congr_of_eventuallyEq he).deriv.symm
+  have hLeftEq := tendsto_nhds_unique hLeft.1 hconst
+  have hReg : stefanRegularWithFree s f' d' g = -stefanRegularWithFree s f d g := by
+    have hQ (h : ℝ) : stefanScaledShift 1 d' h = -stefanScaledShift 1 d h := by
+      unfold stefanScaledShift
+      simp only [sub_self, zero_mul, add_zero, d', neg_div]
+    simp only [stefanRegularWithFree, f', deriv_comp_neg, neg_zero, stefanTraceRegular, hQ, hsrc,
+      neg_mul, intervalIntegral.integral_neg, sub_self, zero_mul, add_zero, zero_div, zero_sub, one_mul]
+    ring
+  rw [hReg] at hLeftEq
+  have hRegEq : stefanRegularWithFree s f d g = -(g 0 / 2) := by linarith
+  have hlim : Tendsto (deriv (stefanProfileWithFree s f d g)) (𝓝[>] 0) (𝓝 (-g 0)) := by
+    convert hRight.1 using 2
+    linarith only [hRegEq]
+  have hzero : stefanProfileWithFree s f d g 0 = 0 := by
+    apply tendsto_nhds_unique (hRight.2.2.continuousWithinAt (s := Iio (0 : ℝ))).tendsto
+    apply (tendsto_const_nhds : Tendsto (fun _ : ℝ ↦ (0 : ℝ)) (𝓝[<] 0) (𝓝 0)).congr'
+    filter_upwards [self_mem_nhdsWithin] with y hy
+    exact (hstop y hy).symm
+  refine ⟨hzero, hlim, ?_, hRegEq⟩
+  rw [hasDerivWithinAt_iff_tendsto_slope, Ici_sdiff_left]
+  have hT : Tendsto (stefanProfileWithFree s f d g) (𝓝[>] 0) (𝓝 0) := by
+    have h := (hRight.2.2.continuousWithinAt (s := Ioi (0 : ℝ))).tendsto
+    rwa [hzero] at h
+  have hfd : ∀ᶠ y : ℝ in 𝓝[>] 0,
+      HasDerivAt (stefanProfileWithFree s f d g) (deriv (stefanProfileWithFree s f d g) y) y := by
+    filter_upwards [self_mem_nhdsWithin] with y hy
+    exact (hRight.2.1 y hy).hasDerivAt
+  have hDQ := HasDerivAt.lhopital_zero_nhdsGT hfd (Eventually.of_forall hasDerivAt_id)
+    (Eventually.of_forall (fun _ ↦ one_ne_zero)) hT (show Tendsto id (𝓝[>] (0 : ℝ)) (𝓝 0) from
+      nhdsWithin_le_nhds) (show Tendsto (fun y ↦ deriv (stefanProfileWithFree s f d g) y / 1)
+        (𝓝[>] 0) (𝓝 (-g 0)) by simpa only [div_one] using hlim)
+  have he : slope (stefanProfileWithFree s f d g) 0 = fun y ↦ stefanProfileWithFree s f d g y / y := by
+    funext y
+    rw [slope_def_field, hzero, sub_zero, sub_zero]
+  rw [he]
+  exact hDQ
+
+/-- The inward weighted trace when the elapsed source density is continuous
+at the wall time. -/
+theorem stefanProfileWithFree_inward_trace {s B : ℝ} {f d g : ℝ → ℝ}
+    (hs : 0 < s) (hB : 0 ≤ B) (hdm : Measurable d) (hgm : Measurable g)
+    (hD : ∀ h ∈ Ioc 0 s, |d h| ≤ B * h) (hf : Differentiable ℝ f)
+    (hfc : ContinuousAt (deriv f) 0) (hgc : ContinuousWithinAt g (Ici 0) 0)
+    (hgi : ∀ δ, 0 < δ → δ ≤ s → IntervalIntegrable (fun h ↦ |g h|) volume δ s)
+    (hstop : ∀ y < 0, stefanProfileWithFree s f d g y = 0) :
+    stefanProfileWithFree s f d g 0 = 0 ∧
+      Tendsto (deriv (stefanProfileWithFree s f d g)) (𝓝[>] 0) (𝓝 (-g 0)) ∧
+      HasDerivWithinAt (stefanProfileWithFree s f d g) (-g 0) (Ici 0) 0 := by
+  obtain ⟨hloc, hmean⟩ := stefan_localMeans_of_continuousWithinAt hs hgm hgc
+  obtain ⟨hzero, hlim, hderiv, _⟩ := stefanProfileWithFree_inward_trace_at_lebesguePoint hs hB hdm hgm hD hf hfc
+    hloc hmean hgi hstop
+  exact ⟨hzero, hlim, hderiv⟩
 
 end AmericanPut

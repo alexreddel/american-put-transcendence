@@ -23,7 +23,8 @@ private theorem measurable_heatGaussian_uncurry : Measurable (uncurry heatGaussi
   fun_prop
 
 set_option maxHeartbeats 800000 in
-private theorem integrable_weightedHeatFlow_and_moment {g : ℝ → ℝ} (hg : Measurable g)
+/-- The heat flow transports an integrable exponential moment by the adjoint factor. -/
+theorem integrable_weightedHeatFlow_and_moment {g : ℝ → ℝ} (hg : Measurable g)
     {t : ℝ} (ht : 0 < t) (z : ℝ) (hi : Integrable (fun Y ↦ Real.exp (z * Y) * g Y)) :
     Integrable (fun X ↦ Real.exp (z * X) * heatFlow t g X) ∧
       (∫ X : ℝ, Real.exp (z * X) * heatFlow t g X) =

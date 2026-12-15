@@ -83,26 +83,25 @@ theorem analyticAt_evalPolynomialJets {m : ℕ} {g : ℝ → ℝ} {t : ℝ}
   | add p q hp hq => simpa only [MvPolynomial.eval₂_add] using hp.fun_add hq
   | mul_X p i hp => simpa only [MvPolynomial.eval₂_mul, MvPolynomial.eval₂_X] using hp.fun_mul (hv i)
 
-/-- A relation for the boundary on positive times gives a nonzero polynomial
-relation for the normalized gap on the positive axis. -/
-theorem normalized_gap_polynomial_relation
-    (p : Parameters) (b : ℝ → ℝ)
+/-- A relation for a positive function gives a relation after linear time
+scaling, logarithmic normalization, and multiplication by the exponential. -/
+theorem exp_log_scaled_polynomial_relation
+    (b : ℝ → ℝ) {a K ρ : ℝ} (ha : 0 < a) (hK : 0 < K) (hlen : 0 < 1 + ρ) (c : ℝ)
     (hA : AnalyticOnNhd ℝ b (Ioi 0)) (hPos : ∀ t > 0, 0 < b t)
     {n : ℕ} {P : MvPolynomial (Fin (n + 2)) ℂ} (hP : P ≠ 0)
     (heq : EqOn (evalDifferentialPolynomial P b) 0 (Ioi 0)) :
     ∃ m : ℕ, ∃ Q : MvPolynomial (Fin m) (Polynomial ℂ), Q ≠ 0 ∧
       ∀ᶠ t : ℝ in atTop, Q.eval₂ (Polynomial.evalRingHom (t : ℂ))
-        (fun i ↦ Complex.ofReal (iteratedDeriv i.val (rescaledGap p b) t)) = 0 := by
+        (fun i ↦ Complex.ofReal (iteratedDeriv i.val
+          (fun x ↦ Real.exp x * (c + Real.log (b (a * x) / K) / (1 + ρ))) t)) = 0 := by
   let s : ℝ := 1
   have hs : 0 < s := one_pos
   obtain ⟨B, hB, hReal⟩ := holomorphic_extension_of_real_analytic (hA s hs)
-  let a := (timeScale p)⁻¹
-  let t₀ := timeScale p * s
-  have ha : a ≠ 0 := inv_ne_zero (timeScale_pos p).ne'
-  have ht₀ : 0 < t₀ := mul_pos (timeScale_pos p) hs
+  let t₀ := s / a
+  have ht₀ : 0 < t₀ := div_pos hs ha
   have htime : a * t₀ = s := by
-    change (timeScale p)⁻¹ * (timeScale p * s) = s
-    rw [← mul_assoc, inv_mul_cancel₀ (timeScale_pos p).ne', one_mul]
+    dsimp [t₀]
+    field_simp [ha.ne']
   have hLoc : ∀ᶠ x : ℝ in 𝓝[≠] (a * t₀),
       P.eval (Fin.cons (x : ℂ) (fun i : Fin (n + 1) ↦
         iteratedDeriv i.val (fun y : ℝ ↦ (b y : ℂ)) x)) = 0 := by
@@ -118,7 +117,7 @@ theorem normalized_gap_polynomial_relation
       simp only [Fin.cons_succ, Fin.cases_succ, iteratedDeriv_ofReal_at (hA x hx)]
     rw [hval]
     exact heq hx
-  obtain ⟨Qsmall, hQsmall, hSmall⟩ := scaled_time_polynomial_relation ha hP hLoc
+  obtain ⟨Qsmall, hQsmall, hSmall⟩ := scaled_time_polynomial_relation ha.ne' hP hLoc
   let Bscaled (w : ℂ) := B ((a : ℂ) * w)
   have htcomplex : (a : ℂ) * (t₀ : ℂ) = (s : ℂ) := by exact_mod_cast htime
   have hBscaled : AnalyticAt ℂ Bscaled (t₀ : ℂ) := by
@@ -146,45 +145,69 @@ theorem normalized_gap_polynomial_relation
           funext hj]
     exact ht
   have hBda := MeromorphicGerm.isDA_of_real_polynomial_relation hBscaled hQcoeff hBrel
-  have hslit : Bscaled (t₀ : ℂ) / (p.strike : ℂ) ∈ Complex.slitPlane := by
+  have hslit : Bscaled (t₀ : ℂ) / (K : ℂ) ∈ Complex.slitPlane := by
     rw [hRealScaled.eq_of_nhds, htime, ← Complex.ofReal_div, Complex.ofReal_mem_slitPlane]
-    exact div_pos (hPos s hs) p.strike_pos
+    exact div_pos (hPos s hs) hK
   have hGapda := MeromorphicGerm.complexGap_isDA
-    (μ := (mu p : ℂ)) (ρ := (rho p : ℂ)) hBscaled hslit hBda
-  let Gap := MeromorphicGerm.complexGap Bscaled (p.strike : ℂ) (mu p : ℂ) (rho p : ℂ)
+    (μ := (c : ℂ)) (ρ := (ρ : ℂ)) hBscaled hslit hBda
+  let Gap := MeromorphicGerm.complexGap Bscaled (K : ℂ) (c : ℂ) (ρ : ℂ)
+  let gap (t : ℝ) := Real.exp t * (c + Real.log (b (a * t) / K) / (1 + ρ))
   have hGapA : AnalyticAt ℂ Gap (t₀ : ℂ) :=
     MeromorphicGerm.analyticAt_complexGap hBscaled hslit
   obtain ⟨m, R, hR, hRel⟩ := MeromorphicGerm.real_polynomial_relation_of_isDA hGapA hGapda
   have htN : ∀ᶠ t : ℝ in 𝓝 t₀, 0 < t := isOpen_Ioi.mem_nhds (show t₀ ∈ Ioi 0 from ht₀)
-  have hGapReal : (fun t : ℝ ↦ Gap (t : ℂ)) =ᶠ[𝓝 t₀] fun t ↦ (rescaledGap p b t : ℂ) := by
+  have hGapReal : (fun t : ℝ ↦ Gap (t : ℂ)) =ᶠ[𝓝 t₀] fun t ↦ (gap t : ℂ) := by
     filter_upwards [hRealScaled, htN] with t hrt ht
-    have harg : a * t = t / timeScale p := by simp [a, div_eq_mul_inv, mul_comm]
-    have hpos : 0 ≤ b (t / timeScale p) / p.strike :=
-      (div_pos (hPos _ (div_pos ht (timeScale_pos p))) p.strike_pos).le
-    simp only [Gap, MeromorphicGerm.complexGap, hrt, harg, rescaledGap, boundaryGap, logBoundary,
-      sub_neg_eq_add, neg_div, Complex.ofReal_mul, Complex.ofReal_div,
+    have hpos : 0 ≤ b (a * t) / K := (div_pos (hPos _ (mul_pos ha ht)) hK).le
+    simp only [Gap, MeromorphicGerm.complexGap, hrt, gap, Complex.ofReal_mul, Complex.ofReal_div,
       Complex.ofReal_add, Complex.ofReal_one, Complex.ofReal_exp, Complex.ofReal_log hpos]
-  have hGapAnalytic := analyticOnNhd_rescaledGap p b hA hPos
+  have hGapAnalytic : AnalyticOnNhd ℝ gap (Ioi 0) := by
+    intro t ht
+    have ht' : 0 < a * t := mul_pos ha ht
+    have hb : AnalyticAt ℝ (fun x ↦ b (a * x)) t :=
+      (hA (a * t) ht').comp (by fun_prop)
+    have hlog := (hb.fun_div analyticAt_const hK.ne').log (div_pos (hPos _ ht') hK)
+    exact analyticAt_rexp.fun_mul
+      (analyticAt_const.fun_add (hlog.fun_div analyticAt_const hlen.ne'))
   have hLocGap : ∀ᶠ t : ℝ in 𝓝[≠] t₀,
       R.eval₂ (Polynomial.evalRingHom (t : ℂ)) (fun i ↦
-        Complex.ofReal (iteratedDeriv i.val (rescaledGap p b) t)) = 0 := by
+        Complex.ofReal (iteratedDeriv i.val gap t)) = 0 := by
     have hall := eventually_all.mpr (fun i : Fin m ↦
       (eventually_iteratedDeriv_eq hGapReal i.val).filter_mono
         (show 𝓝[≠] t₀ ≤ 𝓝 t₀ from nhdsWithin_le_nhds))
     filter_upwards [hRel, hall, htN.filter_mono nhdsWithin_le_nhds]
       with t hRt hjet ht
     have heval : (fun i : Fin m ↦ iteratedDeriv i.val (fun x : ℝ ↦ Gap (x : ℂ)) t) =
-        (fun i : Fin m ↦ Complex.ofReal (iteratedDeriv i.val (rescaledGap p b) t)) :=
+        (fun i : Fin m ↦ Complex.ofReal (iteratedDeriv i.val gap t)) :=
       funext fun i ↦ (hjet i).trans (iteratedDeriv_ofReal_at (hGapAnalytic t ht) i.val)
     rwa [heval] at hRt
   refine ⟨m, R, hR, ?_⟩
   have hS : AnalyticOnNhd ℝ (fun t : ℝ ↦ R.eval₂ (Polynomial.evalRingHom (t : ℂ))
-      (fun i ↦ Complex.ofReal (iteratedDeriv i.val (rescaledGap p b) t))) (Ioi 0) :=
+      (fun i ↦ Complex.ofReal (iteratedDeriv i.val gap t))) (Ioi 0) :=
     fun t ht ↦ analyticAt_evalPolynomialJets (hGapAnalytic t ht) R
   have hrealIdentity := hS.eqOn_of_preconnected_of_frequently_eq
     (fun _ _ ↦ analyticAt_const) (convex_Ioi (0 : ℝ)).isPreconnected ht₀ hLocGap.frequently
   filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
   exact hrealIdentity ht
+
+/-- A relation for the zero-yield boundary gives a relation for its
+rescaled gap on the positive axis. -/
+theorem normalized_gap_polynomial_relation
+    (p : Parameters) (b : ℝ → ℝ)
+    (hA : AnalyticOnNhd ℝ b (Ioi 0)) (hPos : ∀ t > 0, 0 < b t)
+    {n : ℕ} {P : MvPolynomial (Fin (n + 2)) ℂ} (hP : P ≠ 0)
+    (heq : EqOn (evalDifferentialPolynomial P b) 0 (Ioi 0)) :
+    ∃ m : ℕ, ∃ Q : MvPolynomial (Fin m) (Polynomial ℂ), Q ≠ 0 ∧
+      ∀ᶠ t : ℝ in atTop, Q.eval₂ (Polynomial.evalRingHom (t : ℂ))
+        (fun i ↦ Complex.ofReal (iteratedDeriv i.val (rescaledGap p b) t)) = 0 := by
+  have he : (fun t ↦ Real.exp t * (mu p +
+      Real.log (b ((timeScale p)⁻¹ * t) / p.strike) / (1 + rho p))) = rescaledGap p b := by
+    funext t
+    rw [mul_comm (timeScale p)⁻¹, ← div_eq_mul_inv]
+    simp only [rescaledGap, boundaryGap, logBoundary, neg_div, sub_neg_eq_add]
+  rw [← he]
+  exact exp_log_scaled_polynomial_relation b (inv_pos.mpr (timeScale_pos p))
+    p.strike_pos (one_add_rho_pos p) (mu p) hA hPos hP heq
 
 /-- A put-boundary relation and derivative asymptotics of the normalized gap yield
 a nonzero formal differential equation over polynomial coefficients. -/

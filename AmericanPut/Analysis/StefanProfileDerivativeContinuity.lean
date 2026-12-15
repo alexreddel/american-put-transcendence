@@ -22,24 +22,18 @@ private theorem continuousAt_stefanGaussian_spatialDeriv (k : ℝ) {h x : ℝ} (
   fun_prop (disch := first | exact h₁ | exact h₂ | exact h₃)
 
 set_option maxHeartbeats 1200000 in
-/-- Joint continuity in time and space of the first spatial derivative
-on the open continuation half-line. -/
-theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : ℝ → ℝ}
-    (hb : IsExerciseBoundary p b)
-    (hDiff : ∀ s > 0, DifferentiableAt ℝ b (s / diffusionTimeScale p))
+/-- The derivative integral for the source layer is jointly continuous
+in time and space in the open half-line. -/
+theorem continuousAt_stefanSource_spatialDeriv {a g : ℝ → ℝ} (ha : Continuous a)
+    (hgM : Measurable g) (hDensity : ∀ T > 0, IntegrableOn (fun r ↦ |g r|) (Ioo 0 T))
     {k s y : ℝ} (hk : 0 ≤ k) (hs : 0 < s) (hy : 0 < y) :
-    ContinuousAt (fun q : ℝ × ℝ ↦ deriv (logStockStefanProfile p b k q.1) q.2) (s, y) := by
-  let a := logStockBoundary p b
-  let A (r : ℝ) := a (max r 0)
-  let g := deriv a
+    ContinuousAt (fun q : ℝ × ℝ ↦ ∫ r in Ioo (0 : ℝ) q.1,
+      deriv (stefanGaussian k (q.1 - r)) (q.2 + a q.1 - a r) * g r) (s, y) := by
   let T := s + 1
   let C₀ := (Real.sqrt (4 * Real.pi))⁻¹
-  let F (q : ℝ × ℝ) (r : ℝ) := deriv (stefanGaussian k (q.1 - r)) (q.2 + A q.1 - A r) * g r
+  let F (q : ℝ × ℝ) (r : ℝ) := deriv (stefanGaussian k (q.1 - r)) (q.2 + a q.1 - a r) * g r
   let G (q : ℝ × ℝ) := (Iio q.1).indicator (F q)
-  let Z (v : (ℝ × ℝ) × ℝ) := v.1.2 + A v.1.1 - A (v.1.1 - v.2) + (k - 1) * v.2
-  have hA : Continuous A := (continuousOn_logStockBoundary hb).comp_continuous
-    (f := fun r : ℝ ↦ max r 0) (by fun_prop) (fun _ ↦ mem_Ici.mpr (le_max_right _ _))
-  have hgM : Measurable g := measurable_deriv a
+  let Z (v : (ℝ × ℝ) × ℝ) := v.1.2 + a v.1.1 - a (v.1.1 - v.2) + (k - 1) * v.2
   have hFM (q : ℝ × ℝ) : Measurable (F q) := by
     simp_rw [F, (hasDerivAt_stefanGaussian_space _ _ _).deriv]
     unfold stefanGaussian heatGaussian
@@ -56,7 +50,7 @@ theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : 
   let C := 32 * C₀ * Real.sqrt T / (y / 2) ^ 3 + C₀ / δ
   have hC : 0 ≤ C := by dsimp [C, C₀]; positivity
   have hseparation (q : ℝ × ℝ) {r : ℝ} (hq : q ∈ ball (s, y) δ) (hr : 0 < q.1 - r)
-      (hrδ : q.1 - r < δ) : y / 2 ≤ |q.2 + A q.1 - A r + (k - 1) * (q.1 - r)| := by
+      (hrδ : q.1 - r < δ) : y / 2 ≤ |q.2 + a q.1 - a r + (k - 1) * (q.1 - r)| := by
     have hzB : (q, q.1 - r) ∈ ball ((s, y), 0) δ := by
       rw [mem_ball, Prod.dist_eq, max_lt_iff]
       refine ⟨hq, ?_⟩
@@ -81,8 +75,7 @@ theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : 
           (le_add_of_nonneg_left (by dsimp [C₀]; positivity))
     · simp only [G, indicator_of_notMem (show r ∉ Iio q.1 from hqr), norm_zero]
       exact mul_nonneg hC (abs_nonneg _)
-  have hVol : IntegrableOn (fun r ↦ |g r|) (Ioo 0 T) :=
-    (intervalIntegrable_abs_deriv_logStockBoundary hb hDiff hTpos.le).1.1.mono_set Ioo_subset_Ioc_self
+  have hVol := hDensity T hTpos
   have hGCont : ContinuousAt (fun q ↦ ∫ r in Ioo (0 : ℝ) T, G q r) (s, y) := by
     refine tendsto_integral_filter_of_dominated_convergence (fun r ↦ C * |g r|) ?_ ?_
       (hVol.const_mul C) ?_
@@ -93,7 +86,7 @@ theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : 
       rcases lt_or_gt_of_ne hr with hr | hr
       · have hqr : ∀ᶠ q : ℝ × ℝ in 𝓝 (s, y), r < q.1 :=
           continuousAt_const.eventually_lt continuous_fst.continuousAt hr
-        have hmap : Continuous (fun q : ℝ × ℝ ↦ (q.1 - r, q.2 + A q.1 - A r)) := by fun_prop
+        have hmap : Continuous (fun q : ℝ × ℝ ↦ (q.1 - r, q.2 + a q.1 - a r)) := by fun_prop
         have hFCont : ContinuousAt (F · r) (s, y) :=
           ((continuousAt_stefanGaussian_spatialDeriv k (sub_pos.mpr hr)).comp_of_eq
             hmap.continuousAt rfl).mul_const _
@@ -111,17 +104,37 @@ theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : 
       ext r
       exact ⟨fun hr ↦ ⟨⟨hr.1, hr.2.trans_le hq⟩, hr.2⟩, fun hr ↦ ⟨hr.1.1, hr.2⟩⟩
     simp only [G, setIntegral_indicator measurableSet_Iio, ← hset]
+  apply hGCont.congr
+  exact hqT.mono fun q hq ↦ (hFixed q hq.le).symm
+
+set_option maxHeartbeats 1200000 in
+/-- Joint continuity in time and space of the first spatial derivative
+on the open continuation half-line. -/
+theorem continuousAt_deriv_logStockStefanProfile_interior {p : Parameters} {b : ℝ → ℝ}
+    (hb : IsExerciseBoundary p b)
+    (hDiff : ∀ s > 0, DifferentiableAt ℝ b (s / diffusionTimeScale p))
+    {k s y : ℝ} (hk : 0 ≤ k) (hs : 0 < s) (hy : 0 < y) :
+    ContinuousAt (fun q : ℝ × ℝ ↦ deriv (logStockStefanProfile p b k q.1) q.2) (s, y) := by
+  let a := logStockBoundary p b
+  let A (r : ℝ) := a (max r 0)
+  let g := deriv a
+  have hA : Continuous A := (continuousOn_logStockBoundary hb).comp_continuous
+    (f := fun r : ℝ ↦ max r 0) (by fun_prop) (fun _ ↦ mem_Ici.mpr (le_max_right _ _))
+  have hGCont := continuousAt_stefanSource_spatialDeriv hA (measurable_deriv a)
+    (fun T hT ↦ (intervalIntegrable_abs_deriv_logStockBoundary hb hDiff hT.le).1.1.mono_set
+      Ioo_subset_Ioc_self) hk hs hy
   have hShift : Continuous (fun q : ℝ × ℝ ↦ (q.1, A q.1 + q.2)) := by fun_prop
   have hInit : ContinuousAt (fun q : ℝ × ℝ ↦ deriv (stefanGaussian k q.1) (A q.1 + q.2)) (s, y) := by
     change ContinuousAt ((fun q : ℝ × ℝ ↦ deriv (stefanGaussian k q.1) q.2) ∘
       (fun q : ℝ × ℝ ↦ (q.1, A q.1 + q.2))) (s, y)
     exact (continuousAt_stefanGaussian_spatialDeriv k hs).comp_of_eq hShift.continuousAt rfl
   apply (hInit.add (hGCont.const_mul k)).congr
-  filter_upwards [hqT, continuousAt_const.eventually_lt continuous_fst.continuousAt hs,
-    continuousAt_const.eventually_lt continuous_snd.continuousAt hy] with q hqT hq₁ hq₂
-  change deriv (stefanGaussian k q.1) (A q.1 + q.2) + k * (∫ r in Ioo (0 : ℝ) T, G q r) =
+  filter_upwards [continuousAt_const.eventually_lt continuous_fst.continuousAt hs,
+    continuousAt_const.eventually_lt continuous_snd.continuousAt hy] with q hq₁ hq₂
+  change deriv (stefanGaussian k q.1) (A q.1 + q.2) + k * (∫ r in Ioo (0 : ℝ) q.1,
+    deriv (stefanGaussian k (q.1 - r)) (q.2 + A q.1 - A r) * g r) =
     deriv (logStockStefanProfile p b k q.1) q.2
-  rw [← hFixed q hqT.le, deriv_logStockStefanProfile_eq_source_time_of_pos hb hDiff hk hq₁ hq₂]
-  simp only [F, A, a, g, max_eq_left hq₁.le]
+  rw [deriv_logStockStefanProfile_eq_source_time_of_pos hb hDiff hk hq₁ hq₂]
+  simp only [A, a, g, max_eq_left hq₁.le]
 
 end AmericanPut

@@ -177,7 +177,7 @@ private theorem stefan_localLipschitz_bounds {a : ℝ → ℝ} {t : ℝ} (ht : 0
     simpa only [Real.norm_eq_abs] using norm_deriv_le_of_lipschitzOn
       (Icc_mem_nhds (hm r hr).1 (hm r hr).2) hC
 
-private theorem stefan_elapsed_shift_le_of_locallyLipschitz {a : ℝ → ℝ} {s A : ℝ}
+theorem stefan_elapsed_shift_le_of_locallyLipschitz {a : ℝ → ℝ} {s A : ℝ}
     (hs : 0 < s) (hA : 0 ≤ A) (ha : Antitone a)
     (hL : ∀ q ∈ Icc (s / 4) (2 * s), ∀ r ∈ Icc (s / 4) (2 * s), |a q - a r| ≤ A * |q - r|)
     (k : ℝ) : ∃ B ≥ 0, ∀ h ∈ Ioc 0 s, |a s - a (s - h) + (k - 1) * h| ≤ B * h := by
@@ -276,5 +276,78 @@ theorem exists_continuousOn_ae_deriv_of_stefanProfile_zero {a : ℝ → ℝ} {k 
     change g s = (-2 / k) * (-k * (g (s - 0) / 2))
     rw [sub_zero]
     field_simp [hk.ne']
+
+private theorem stefanRegularWithFree_eq_calendar {a f g : ℝ → ℝ} {s : ℝ} :
+    stefanRegularWithFree s f (fun h ↦ a s - a (s - h)) (fun h ↦ g (s - h)) =
+      deriv f 0 + ∫ r in (0 : ℝ)..s, regularTraceKernel 1 a s r * g r := by
+  have hi : (∫ r in (0 : ℝ)..s, regularTraceKernel 1 a s r * g r) =
+      ∫ h in (0 : ℝ)..s, regularTraceKernel 1 a s (s - h) * g (s - h) := by
+    rw [intervalIntegral.integral_comp_sub_left (fun r ↦ regularTraceKernel 1 a s r * g r) s,
+      sub_zero, sub_self]
+  have he (h : ℝ) : regularTraceKernel 1 a s (s - h) * g (s - h) =
+      -(((a s - a (s - h)) / (2 * h)) * stefanSource 1 (fun h ↦ a s - a (s - h))
+        (fun h ↦ g (s - h)) 0 h) := by
+    unfold regularTraceKernel stefanSource
+    simp only [sub_sub_cancel, sub_self, zero_mul, add_zero, zero_add, neg_mul]
+    ring
+  rw [hi, stefanRegularWithFree, stefanTraceRegular]
+  simp_rw [he, intervalIntegral.integral_neg]
+  change deriv f 0 + (-((0 + ((1 : ℝ) - 1) * s) / (2 * s)) * stefanGaussian 1 s 0 -
+      1 * ∫ h in (0 : ℝ)..s, (a s - a (s - h) + ((1 : ℝ) - 1) * h) / (2 * h) *
+        stefanSource 1 (fun h ↦ a s - a (s - h)) (fun h ↦ g (s - h)) 0 h) = _
+  simp only [sub_self, zero_mul, add_zero, zero_div, neg_zero, one_mul, zero_sub]
+
+set_option maxHeartbeats 900000 in
+/-- For a stopped Gaussian layer with a smooth free term, the source
+density has a continuous representative on the positive time axis. -/
+theorem exists_continuousOn_ae_density_of_stefanProfileWithFree_zero {a g : ℝ → ℝ}
+    {f : ℝ → ℝ → ℝ} (ha : Continuous a) (hanti : Antitone a)
+    (hLip : ∀ u v, 0 < u → u < v → ∃ C : ℝ≥0, LipschitzOnWith C a (Icc u v))
+    (hf : ∀ s > 0, Differentiable ℝ (f s)) (hfx : ∀ s > 0, ContinuousAt (deriv (f s)) 0)
+    (hft : ContinuousOn (fun s ↦ deriv (f s) 0) (Ioi 0))
+    (hgm : Measurable g) (hgi : ∀ u v, IntervalIntegrable g volume u v)
+    (hgb : ∀ u v, 0 < u → u < v → ∃ M ≥ 0, ∀ r ∈ Icc u v, |g r| ≤ M)
+    (hstop : ∀ s > 0, ∀ y < 0,
+      stefanProfileWithFree s (f s) (fun h ↦ a s - a (s - h)) (fun h ↦ g (s - h)) y = 0) :
+    ∃ v : ℝ → ℝ, ContinuousOn v (Ioi 0) ∧ ∀ᵐ s, 0 < s → g s = v s := by
+  have hgL : LocallyIntegrable g volume := by
+    intro s
+    have hab : s - 1 ≤ s + 1 := by linarith
+    exact ⟨Icc (s - 1) (s + 1), Icc_mem_nhds (by linarith) (by linarith),
+      (intervalIntegrable_iff_integrableOn_Icc_of_le hab).mp (hgi (s - 1) (s + 1))⟩
+  let v := fun s ↦ -2 * (deriv (f s) 0 + ∫ r in (0 : ℝ)..s, regularTraceKernel 1 a s r * g r)
+  refine ⟨v, ?_, ?_⟩
+  · intro s hs
+    have hs₀ : 0 < s := hs
+    obtain ⟨A, hA, hL, _⟩ := stefan_localLipschitz_bounds hs hLip
+    obtain ⟨M, hM, hG⟩ := hgb (s / 4) (2 * s) (by linarith [hs₀]) (by linarith [hs₀])
+    have hR := continuousAt_stefanRegularTraceIntegral zero_le_one hs hA hM ha hgm hL hG (hgi 0 (2 * s)).abs
+    exact ((hft s hs).add hR.continuousWithinAt).const_mul (-2)
+  · filter_upwards [ae_elapsed_initial_means hgL] with s hsMean hs
+    let d := fun h ↦ a s - a (s - h)
+    let γ := fun h ↦ g (s - h)
+    have hdm : Measurable d := by have := ha.measurable; unfold d; fun_prop
+    have hγm : Measurable γ := by unfold γ; fun_prop
+    obtain ⟨A, hA, hL, _⟩ := stefan_localLipschitz_bounds hs hLip
+    obtain ⟨M, hM, hG⟩ := hgb (s / 4) (2 * s) (by linarith) (by linarith)
+    obtain ⟨B, hB, hD⟩ := stefan_elapsed_shift_le_of_locallyLipschitz hs hA hanti hL 1
+    let δ := min (s / 2) 1
+    have hδ : 0 < δ := lt_min (by positivity) zero_lt_one
+    have hδ₂ : δ ≤ s / 2 := min_le_left _ _
+    have hloc : ∃ r ∈ Ioc 0 s, r ≤ 1 ∧ ∃ M ≥ 0, ∀ h ∈ Ioc 0 r, |γ h| ≤ M := by
+      refine ⟨δ, ⟨hδ, by linarith⟩, min_le_right _ _, M, hM, fun h hh ↦ hG (s - h) ?_⟩
+      exact ⟨by linarith [hh.2], by linarith [hh.1]⟩
+    have hγI (r : ℝ) (hrs : r ≤ s) : IntervalIntegrable (fun h ↦ |γ h|) volume r s := by
+      have hi := (((hgi 0 (s - r)).abs).comp_sub_left s).symm
+      simpa only [γ, sub_zero, sub_sub_cancel] using hi
+    have hR := (stefanProfileWithFree_inward_trace_at_lebesguePoint hs hB hdm hγm
+      (by simpa only [d, sub_self, zero_mul, add_zero] using hD) (hf s hs) (hfx s hs)
+      hloc (by simpa only [γ, sub_zero] using hsMean s hs)
+      (fun r _ hrs ↦ hγI r hrs) (hstop s hs)).2.2.2
+    rw [stefanRegularWithFree_eq_calendar] at hR
+    dsimp only [v]
+    rw [hR]
+    simp only [γ, sub_zero]
+    ring
 
 end AmericanPut

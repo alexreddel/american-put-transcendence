@@ -50,7 +50,7 @@ theorem LocalHeatEquation.add {f g : ℝ → ℝ → ℝ} {t x : ℝ}
     LocalHeatEquation (fun s y ↦ f s y + g s y) t x := by
   simpa only [neg_one_mul, sub_neg_eq_add] using hf.sub (hg.const_mul (-1))
 
-private theorem LocalHeatEquation.reflect {f : ℝ → ℝ → ℝ} {t x : ℝ}
+theorem LocalHeatEquation.reflect {f : ℝ → ℝ → ℝ} {t x : ℝ}
     (hf : LocalHeatEquation f t (-x)) : LocalHeatEquation (fun s y ↦ f s (-y)) t x := by
   obtain ⟨hfN, A, B, hft, hfx, hfxx⟩ := hf
   have hneg : Tendsto (fun y : ℝ ↦ -y) (𝓝 x) (𝓝 (-x)) :=
@@ -65,7 +65,7 @@ private theorem LocalHeatEquation.reflect {f : ℝ → ℝ → ℝ} {t x : ℝ}
     change HasDerivAt (fun y ↦ -deriv (f t) (-y)) (-(B * -1)) x at hxx
     simpa only [mul_neg, mul_one, neg_neg] using hxx
 
-private theorem LocalHeatEquation.congr {f g : ℝ → ℝ → ℝ} {t x : ℝ}
+theorem LocalHeatEquation.congr {f g : ℝ → ℝ → ℝ} {t x : ℝ}
     (hf : LocalHeatEquation f t x)
     (ht : (fun s ↦ g s x) =ᶠ[𝓝 t] (fun s ↦ f s x))
     (hx : g t =ᶠ[𝓝 x] f t) : LocalHeatEquation g t x := by
@@ -97,7 +97,7 @@ theorem LocalHeatEquation.shift_time {f : ℝ → ℝ → ℝ} {t x : ℝ} (d : 
   refine ⟨hN, A, B, ?_, hx, hxx⟩
   simpa only [Function.comp_def, id_eq, mul_one] using ht.comp t ((hasDerivAt_id t).add_const d)
 
-private theorem heatTail_localHeatEquation (z c : ℝ) {t x : ℝ} (ht : 0 < t) :
+theorem heatTail_localHeatEquation (z c : ℝ) {t x : ℝ} (ht : 0 < t) :
     LocalHeatEquation (heatTailExtension z c) t x := by
   refine ⟨.of_forall fun y ↦ (hasDerivAt_heatTailExtension_space z c t y).differentiableAt,
     _, _, hasDerivAt_heatTailExtension_time z (fun he ↦ (ht.ne' he).elim),
@@ -106,7 +106,7 @@ private theorem heatTail_localHeatEquation (z c : ℝ) {t x : ℝ} (ht : 0 < t) 
     funext fun y ↦ (hasDerivAt_heatTailExtension_space z c t y).deriv]
   exact hasDerivAt_heatTailExtensionDx_space z c t x
 
-private theorem heatTailPotential_localHeatEquation (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
+theorem heatTailPotential_localHeatEquation (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
     {t x : ℝ} (ht : 0 < t) (hx : x < c t) : LocalHeatEquation (heatTailPotential z c) t x := by
   refine ⟨?_, hasDerivAt_heatTailPotential_heat z hc ht hx⟩
   filter_upwards [Iio_mem_nhds hx] with y hy
@@ -152,7 +152,7 @@ private theorem intervalIntegrable_heatTailIntegrand (z : ℝ) {c : ℝ → ℝ}
       rw [norm_mul, Real.norm_eq_abs, abs_of_pos (Real.exp_pos r), Real.exp_add]
       exact mul_le_mul_of_nonneg_left (norm_heatTailExtension_le z (c r) (t - r) x) (Real.exp_nonneg r)
 
-private theorem heatTailPotential_add_reflected (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
+theorem heatTailPotential_add_reflected (z : ℝ) {c : ℝ → ℝ} (hc : Continuous c)
     {t : ℝ} (ht : 0 ≤ t) (x : ℝ) :
     heatTailPotential z c t x + heatTailPotential (-z) (-c) t (-x) =
       ∫ r in (0 : ℝ)..t, Real.exp (z * x + z ^ 2 * t + (1 - z ^ 2) * r) := by
@@ -169,37 +169,33 @@ private theorem heatTailPotential_add_reflected (z : ℝ) {c : ℝ → ℝ} (hc 
   congr 1
   ring
 
-private theorem heatTailPotential_add_reflected_mul (z : ℝ) (hz : 1 - z ^ 2 ≠ 0)
+theorem heatTailPotential_add_reflected_mul (z : ℝ)
     {c : ℝ → ℝ} (hc : Continuous c) {t : ℝ} (ht : 0 ≤ t) (x : ℝ) :
     (1 - z ^ 2) * (heatTailPotential z c t x + heatTailPotential (-z) (-c) t (-x)) =
       Real.exp (t + z * x) - Real.exp (z * x + z ^ 2 * t) := by
   let κ := 1 - z ^ 2
-  have hκ : κ ≠ 0 := hz
   let F := fun r : ℝ ↦ Real.exp (z * x + z ^ 2 * t + κ * r)
   rw [heatTailPotential_add_reflected z hc ht x]
   change κ * (∫ r in (0 : ℝ)..t, F r) = _
-  have hFTC : (∫ r in (0 : ℝ)..t, F r) = F t / κ - F 0 / κ := by
-    refine intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun r => F r / κ)
-      (fun r _ ↦ ?_) ((show Continuous F by dsimp [F]; fun_prop).intervalIntegrable 0 t)
+  rw [← intervalIntegral.integral_const_mul]
+  have hFTC : (∫ r in (0 : ℝ)..t, κ * F r) = F t - F 0 := by
+    have hF : Continuous F := by dsimp [F]; fun_prop
+    refine intervalIntegral.integral_eq_sub_of_hasDerivAt (f := F)
+      (fun r _ ↦ ?_) ((hF.const_mul κ).intervalIntegrable 0 t)
     have hd : HasDerivAt (fun r : ℝ ↦ z * x + z ^ 2 * t + κ * r) κ r := by
       simpa only [id_eq, mul_one] using
         (((hasDerivAt_id r).const_mul κ).const_add (z * x + z ^ 2 * t))
-    have h := hd.exp.div_const κ
-    simpa only [F, mul_div_cancel_right₀ _ hκ] using h
+    simpa only [F, mul_comm (Real.exp _) κ] using hd.exp
   rw [hFTC]
   simp only [F, mul_zero, add_zero]
   rw [show z * x + z ^ 2 * t + κ * t = t + z * x by dsimp [κ]; ring]
-  field_simp [hκ]
 
 theorem premium_sub_payoff_eq_reflected {p : Parameters} {b : ℝ → ℝ}
     (hb : IsExerciseBoundary p b) {t x : ℝ} (ht : 0 < t) (hx : 0 ≤ x) :
     heatPremiumPutWithExpiry p b t x - heatPayoff p t x =
       heatTailExtension 1 0 t (-x) - heatTailExtension (-rho p) 0 t (-x) -
         (1 - rho p ^ 2) * heatTailPotential (-rho p) (-extendedLogBoundary p b) t (-x) := by
-  have hz : 1 - rho p ^ 2 ≠ 0 := by
-    have hh := mul_pos (one_sub_rho_pos p) (one_add_rho_pos p)
-    exact (show 0 < 1 - rho p ^ 2 by nlinarith only [hh]).ne'
-  have hP := heatTailPotential_add_reflected_mul (rho p) hz (continuous_extendedLogBoundary hb) ht.le x
+  have hP := heatTailPotential_add_reflected_mul (rho p) (continuous_extendedLogBoundary hb) ht.le x
   have hρ := eq_sub_of_add_eq (heatGaussianTail_add_reflected ht (rho p) 0 x)
   have h₁ := eq_sub_of_add_eq (heatGaussianTail_add_reflected ht (-1) 0 x)
   rw [heatPremiumPutWithExpiry_eq_tailPotential hb ht.le, heatInitialEvolution, ite_eq_left ht,

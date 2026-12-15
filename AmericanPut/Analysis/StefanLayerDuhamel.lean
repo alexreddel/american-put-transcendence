@@ -39,7 +39,7 @@ theorem intervalIntegrable_stefanPulse_source_time {a g : ℝ → ℝ}
   have h := ((hnear.trans hfar).comp_sub_left t).symm
   simpa only [stefanSource, d, v, sub_sub_cancel, sub_zero, sub_self, add_sub_assoc] using h
 
-private theorem stefanGaussian_pulse_eq_integral_forcing {a g : ℝ → ℝ} {r t : ℝ}
+theorem stefanGaussian_pulse_eq_integral_forcing {a g : ℝ → ℝ} {r t : ℝ}
     (hrt : r < t) (ha : ContinuousOn a (Icc r t))
     (hDiff : ∀ u ∈ Ioo r t, HasDerivAt a (g u) u)
     (hg : IntervalIntegrable g volume r t) (k y : ℝ) :
@@ -59,13 +59,13 @@ noncomputable def stefanWholeLineLayer (a g : ℝ → ℝ) (k t y : ℝ) : ℝ :
   stefanGaussian k t (y + a t - a 0) +
     k * ∫ r in (0 : ℝ)..t, stefanGaussian k (t - r) (y + a t - a r) * g r
 
-private theorem integrable_stefanGaussian_shift {h : ℝ} (hh : 0 < h) (k z : ℝ) :
+theorem integrable_stefanGaussian_shift {h : ℝ} (hh : 0 < h) (k z : ℝ) :
     Integrable (fun x : ℝ ↦ stefanGaussian k h (x + z)) := by
   have hi := integrable_exp_mul_heatGaussian hh 0 (-(z + (k - 1) * h))
   simp only [zero_mul, Real.exp_zero, one_mul, sub_neg_eq_add] at hi
   simpa only [stefanGaussian, add_assoc] using hi.const_mul (Real.exp (-k * h))
 
-private theorem integral_stefanGaussian_shift {h : ℝ} (hh : 0 < h) (k z : ℝ) :
+theorem integral_stefanGaussian_shift {h : ℝ} (hh : 0 < h) (k z : ℝ) :
     (∫ x : ℝ, stefanGaussian k h (x + z)) = Real.exp (-k * h) := by
   simp_rw [stefanGaussian, add_assoc, ← sub_neg_eq_add, integral_const_mul,
     integral_heatGaussian hh, mul_one]
@@ -82,15 +82,13 @@ private theorem integrable_mul_stefanGaussian_shift {K : ℝ → ℝ} (hKM : Mea
   exact mul_le_mul_of_nonneg_right (hK x) (norm_nonneg _)
 
 set_option maxHeartbeats 1000000 in
-/-- A bounded spatial kernel may be passed through the whole-line layer.
-The total mass of each shifted pulse bounds the absolute integral. -/
-theorem integral_mul_stefanWholeLineLayer
+private theorem integrable_stefanSource_prod
     {a g K : ℝ → ℝ} (haM : Measurable a) (hgM : Measurable g) (hKM : Measurable K)
-    {k t C : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hK : ∀ x, ‖K x‖ ≤ C)
+    {k t C : ℝ} (hk : 0 ≤ k) (hK : ∀ x, ‖K x‖ ≤ C)
     (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t)) :
-    (∫ x : ℝ, K x * stefanWholeLineLayer a g k t x) =
-      (∫ x : ℝ, K x * stefanGaussian k t (x + a t - a 0)) +
-        k * ∫ r in (0 : ℝ)..t, (∫ x : ℝ, K x * stefanGaussian k (t - r) (x + a t - a r)) * g r := by
+    Integrable (fun q : ℝ × ℝ ↦ K q.2 *
+      (stefanGaussian k (t - q.1) (q.2 + a t - a q.1) * g q.1))
+      ((volume.restrict (Ioc 0 t)).prod volume) := by
   let μ := volume.restrict (Ioc 0 t)
   let F (r x : ℝ) := stefanGaussian k (t - r) (x + a t - a r) * g r
   let G (r x : ℝ) := K x * F r x
@@ -117,16 +115,51 @@ theorem integral_mul_stefanWholeLineLayer
     refine (hFI.norm.const_mul C).mono' hGM.aestronglyMeasurable (Eventually.of_forall fun q ↦ ?_)
     simp only [G, norm_mul]
     exact mul_le_mul_of_nonneg_right (hK q.2) (norm_nonneg _)
+  exact hGI
+
+set_option maxHeartbeats 1000000 in
+/-- A bounded spatial kernel may be passed through the source integral. -/
+theorem integral_mul_stefanSourceLayer
+    {a g K : ℝ → ℝ} (haM : Measurable a) (hgM : Measurable g) (hKM : Measurable K)
+    {k t C : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hK : ∀ x, ‖K x‖ ≤ C)
+    (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t)) :
+    (∫ x : ℝ, K x * (∫ r in (0 : ℝ)..t, stefanGaussian k (t - r) (x + a t - a r) * g r)) =
+      ∫ r in (0 : ℝ)..t, (∫ x : ℝ, K x * stefanGaussian k (t - r) (x + a t - a r)) * g r := by
+  let G (r x : ℝ) := K x * (stefanGaussian k (t - r) (x + a t - a r) * g r)
+  have hGI := integrable_stefanSource_prod haM hgM hKM hk hK hg
+  simp only [intervalIntegral.integral_of_le ht.le, ← integral_const_mul]
+  change (∫ x : ℝ, ∫ r in Ioc 0 t, G r x) = _
+  rw [← integral_integral_swap (f := G) hGI]
+  simp only [G, ← mul_assoc, integral_mul_const]
+
+/-- The source layer is spatially integrable when the temporal pulse
+weights have finite total variation. -/
+theorem integrable_mul_stefanSourceLayer
+    {a g K : ℝ → ℝ} (haM : Measurable a) (hgM : Measurable g) (hKM : Measurable K)
+    {k t C : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hK : ∀ x, ‖K x‖ ≤ C)
+    (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t)) :
+    Integrable (fun x : ℝ ↦ K x * (∫ r in (0 : ℝ)..t,
+      stefanGaussian k (t - r) (x + a t - a r) * g r)) := by
+  have hGI := integrable_stefanSource_prod haM hgM hKM hk hK hg
+  simpa only [intervalIntegral.integral_of_le ht.le, ← integral_const_mul]
+    using hGI.integral_prod_right
+
+set_option maxHeartbeats 1000000 in
+/-- A bounded spatial kernel may be passed through the whole-line layer.
+The total mass of each shifted pulse bounds the absolute integral. -/
+theorem integral_mul_stefanWholeLineLayer
+    {a g K : ℝ → ℝ} (haM : Measurable a) (hgM : Measurable g) (hKM : Measurable K)
+    {k t C : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hK : ∀ x, ‖K x‖ ≤ C)
+    (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t)) :
+    (∫ x : ℝ, K x * stefanWholeLineLayer a g k t x) =
+      (∫ x : ℝ, K x * stefanGaussian k t (x + a t - a 0)) +
+        k * ∫ r in (0 : ℝ)..t, (∫ x : ℝ, K x * stefanGaussian k (t - r) (x + a t - a r)) * g r := by
   have hInitI : Integrable (fun x : ℝ ↦ K x * stefanGaussian k t (x + a t - a 0)) := by
     simpa only [add_sub_assoc] using integrable_mul_stefanGaussian_shift hKM ht hK k (a t - a 0)
-  have hEq (x : ℝ) : K x * stefanWholeLineLayer a g k t x =
-      K x * stefanGaussian k t (x + a t - a 0) + k * ∫ r in Ioc 0 t, G r x := by
-    simp only [stefanWholeLineLayer, intervalIntegral.integral_of_le ht.le, G, F, integral_const_mul]
-    ring
-  simp_rw [hEq]
-  rw [integral_add hInitI (hGI.integral_prod_right.const_mul k), integral_const_mul,
-    ← integral_integral_swap (f := G) hGI]
-  simp only [G, F, μ, ← mul_assoc, integral_mul_const, intervalIntegral.integral_of_le ht.le]
+  have hsource := integrable_mul_stefanSourceLayer haM hgM hKM ht hk hK hg
+  simp only [stefanWholeLineLayer, mul_add, mul_left_comm (K _)]
+  rw [integral_add hInitI (hsource.const_mul k), integral_const_mul,
+    integral_mul_stefanSourceLayer haM hgM hKM ht hk hK hg]
 
 set_option maxHeartbeats 800000 in
 /-- Summing the moving pulse identities leaves an even source term and
@@ -194,20 +227,20 @@ theorem stefanWholeLineLayer_eq_integral_forcing
 noncomputable def heatForcingKernel (k d h y x : ℝ) : ℝ :=
   d * deriv (heatGaussian h) (y - x) - k * heatGaussian h (y - x)
 
-private theorem measurable_heatForcingKernel (k d h y : ℝ) :
+theorem measurable_heatForcingKernel (k d h y : ℝ) :
     Measurable (heatForcingKernel k d h y) := by
   unfold heatForcingKernel
   simp_rw [(hasDerivAt_heatGaussian_space _ _).deriv]
   unfold heatGaussian
   fun_prop
 
-private theorem heatGaussian_bound {h : ℝ} (hh : 0 < h) (x : ℝ) :
+theorem heatGaussian_bound {h : ℝ} (hh : 0 < h) (x : ℝ) :
     ‖heatGaussian h x‖ ≤ (Real.sqrt (4 * Real.pi))⁻¹ * (Real.sqrt h)⁻¹ := by
   rw [Real.norm_of_nonneg (heatGaussian_nonneg _ _)]
   simpa [stefanGaussian] using
     stefanGaussian_le_of_time_le (k := 0) (h := h) (x + h) le_rfl hh le_rfl
 
-private theorem norm_heatForcingKernel_le {h : ℝ} (hh : 0 < h) (k d y x : ℝ) :
+theorem norm_heatForcingKernel_le {h : ℝ} (hh : 0 < h) (k d y x : ℝ) :
     ‖heatForcingKernel k d h y x‖ ≤
       |d| * ((Real.sqrt (4 * Real.pi))⁻¹ / h) +
         |k| * ((Real.sqrt (4 * Real.pi))⁻¹ * (Real.sqrt h)⁻¹) := by
@@ -218,7 +251,7 @@ private theorem norm_heatForcingKernel_le {h : ℝ} (hh : 0 < h) (k d y x : ℝ)
     (mul_le_mul_of_nonneg_left ((Real.norm_eq_abs _).symm.trans_le (heatGaussian_bound hh _))
       (abs_nonneg _))
 
-private theorem stefanPulseForcing_eq_heatForcingKernel {a g : ℝ → ℝ}
+theorem stefanPulseForcing_eq_heatForcingKernel {a g : ℝ → ℝ}
     {k t y r u : ℝ} (hru : r < u) (hut : u < t) :
     stefanPulseForcing a g k t y r u =
       ∫ x : ℝ, heatForcingKernel k (k - 1 + g u) (t - u) y x *

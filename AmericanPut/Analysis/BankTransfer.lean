@@ -150,7 +150,7 @@ theorem baseEquation_ne_zero_of_bankIdentities {m : ℕ} (ρ : ℂ) (hsq : ρ ^ 
       (hasQuadrantContinuation_bankKernel ρ (-Complex.I)) hYplus_q) (hshiftAll ▸ hglobal)
   obtain ⟨R, B, hR, hRr, hB⟩ := oppositeTraceFamily_bankKernels ρ hr hYplus hA
   have hEqall := rawSectorEquation_of_convolutionCoeffs_eq_zero hR P hP
-    (fun e he ↦ (hK e he).mono_radius hRr) (fun n ↦ (hB n).1) hcoeff
+    (fun e he ↦ (hK e he).mono_radius hRr) (fun n ↦ (hB n).1) (fun n x hx ↦ hcoeff n x hx.1)
   have hB' := funext fun n ↦ (hB n).2
   rw [hB'] at hEqall
   exact rawPutDifferenceSector_equation_ne_zero ρ hsq base hbase hc P hsep hEqall

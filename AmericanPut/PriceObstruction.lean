@@ -98,8 +98,8 @@ theorem premiumPut_transcendental_of_gap_inputs_and_price_cut
     rwa [he]
   refine premiumPut_transcendental_of_price_cut hb hA hX hr hW hWc.continuousOn hCut'
     (fun m Q hQ _ hrel ↦ ?_) hI hI₀ hIpos
-  exact price_no_polynomial_baseEquation_of_first_jump (m := m) d (sub_ne_zero.mpr hX.ne')
-    κ hκ Y hJump hr hY hbase hbase_ne ⟨Q, hQ, hrel⟩
+  exact price_no_polynomial_baseEquation_of_first_jump (m := m) zero_lt_one d (sub_ne_zero.mpr hX.ne')
+    κ hκ Y (by simpa only [min_self] using hJump) hr hY hbase hbase_ne ⟨Q, hQ, hrel⟩
 
 private theorem premiumPut_transcendental_of_logStockBoundary_extensions_with_inversion
     {p : Parameters} {b : ℝ → ℝ} (hb : IsExerciseBoundary p b)

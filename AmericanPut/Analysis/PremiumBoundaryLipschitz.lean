@@ -10,7 +10,7 @@ time interval. The resulting bounds can be summed toward the present time.
 
 namespace AmericanPut
 
-open Filter MeasureTheory Set
+open Analysis Filter MeasureTheory Set
 open scoped Topology
 
 private theorem heatGaussian_anti_of_nonneg {t x y : ℝ} (ht : 0 ≤ t) (hx : 0 ≤ x) (hxy : x ≤ y) :
@@ -84,109 +84,105 @@ private theorem heatGaussian_diff_upper {ε t x y : ℝ} (hε : 0 < ε) (ht : ε
   exact (le_abs_self _).trans h
 
 set_option maxHeartbeats 700000 in
-private theorem cutoff_dyadic_shell_le {p : Parameters} {b : ℝ → ℝ}
-    (hb : IsExerciseBoundary p b) {ε H : ℝ} (hε : 0 < ε) (hH : 0 ≤ H)
-    (hHolder : ∀ s ≥ ε, ∀ t ≥ s,
-      extendedLogBoundary p b t - extendedLogBoundary p b s ≤ H * Real.sqrt (t - s)) :
+private theorem cutoff_dyadic_shell_le {c w : ℝ → ℝ} {G : ℝ → ℝ → ℝ}
+    (hmono : Monotone c) (hc : Continuous c) {ε H W L : ℝ}
+    (hε : 0 < ε) (hH : 0 ≤ H) (hW : 0 < W) (hL : 0 ≤ L)
+    (hHolder : ∀ s ≥ ε, ∀ t ≥ s, c t - c s ≤ H * Real.sqrt (t - s))
+    (hweightNonneg : ∀ r > 0, 0 ≤ w r) (hweight : ∀ r ≥ ε, W ≤ w r)
+    (hG : ∀ t ≥ ε, ∀ x > c t, ∀ y ≥ x, G t x - G t y ≤ L * (y - x))
+    (hIdentity : ∀ t ≥ ε, ∀ x > c t,
+      IntegrableOn (fun r ↦ w r * heatGaussian (t - r) (x - c r)) (Ioc 0 t)
+        (continuousStieltjes c hmono hc).measure ∧
+      (∫ r in Ioc 0 t, w r * heatGaussian (t - r) (x - c r)
+        ∂(continuousStieltjes c hmono hc).measure) = G t x) :
     ∃ D ≥ (0 : ℝ), ∀ t h : ℝ, 0 < h → ε ≤ t - h →
-      extendedLogBoundary p b (t - h / 2) - extendedLogBoundary p b (t - h) ≤ D * h := by
-  let c := extendedLogBoundary p b
-  let μ := premiumCutoffMeasure hb
-  let A := Real.exp (-|rho p| * mu p) * dyadicGaussianConstant H
-  let L := ((Real.sqrt (4 * Real.pi))⁻¹ / ε) / (1 - rho p)
-  have hA : 0 < A := mul_pos (Real.exp_pos _) (dyadicGaussianConstant_pos H)
-  have hL : 0 ≤ L := div_nonneg (div_nonneg (by positivity) hε.le) (one_sub_rho_pos p).le
+      c (t - h / 2) - c (t - h) ≤ D * h := by
+  let μ := (continuousStieltjes c hmono hc).measure
+  let A := W * dyadicGaussianConstant H
+  have hA : 0 < A := mul_pos hW (dyadicGaussianConstant_pos H)
   refine ⟨L / A, div_nonneg hL hA.le, fun t h hh ht ↦ ?_⟩
   let q := Real.sqrt h
   let x := c t + q
   let y := c t + 2 * q
   let I := Ioc (t - h) (t - h / 2)
-  let F := fun z r ↦ Real.exp (r + rho p * c r) * heatGaussian (t - r) (z - c r)
+  let F := fun z r ↦ w r * heatGaussian (t - r) (z - c r)
   let D := fun r ↦ F x r - F y r
   have hq : 0 < q := Real.sqrt_pos.mpr hh
   have hte : ε ≤ t := by linarith
-  have ht₀ := hε.trans_le hte
   have hx : c t < x := by dsimp [x]; linarith
   have hy : c t < y := by dsimp [y]; linarith
   have hxy : y - x = q := by dsimp [x, y]; ring
   have hI : I ⊆ Ioc 0 t := fun r hr ↦ ⟨by linarith [hr.1], by linarith [hr.2]⟩
-  have hFx : IntegrableOn (F x) (Ioc 0 t) μ := integrableOn_premiumCutoffKernel_of_stopping hb hx
-  have hFy : IntegrableOn (F y) (Ioc 0 t) μ := integrableOn_premiumCutoffKernel_of_stopping hb hy
+  obtain ⟨hFx, hFxEq⟩ := hIdentity t hte x hx
+  obtain ⟨hFy, hFyEq⟩ := hIdentity t hte y hy
   have hD : IntegrableOn D (Ioc 0 t) μ := hFx.sub hFy
   have hD₀ (r : ℝ) (hr : r ∈ Ioc 0 t) : 0 ≤ D r := by
     dsimp [D, F]
     apply sub_nonneg.mpr
-    apply mul_le_mul_of_nonneg_left _ (Real.exp_nonneg _)
+    apply mul_le_mul_of_nonneg_left _ (hweightNonneg r hr.1)
     apply heatGaussian_anti_of_nonneg (sub_nonneg.mpr hr.2)
-    · exact sub_nonneg.mpr ((monotone_extendedLogBoundary hb hr.2).trans hx.le)
+    · exact sub_nonneg.mpr ((hmono hr.2).trans hx.le)
     · linarith
   have hDlow (r : ℝ) (hr : r ∈ I) : A / q ≤ D r := by
     have hr₀ := hI hr
-    have hcr : 0 ≤ c r := sub_nonneg.mpr (extendedBoundaryGap_mem_Icc hb r).2
-    have hcrμ : c r ≤ mu p := sub_le_self _ (extendedBoundaryGap_mem_Icc hb r).1
-    have hρ : -|rho p| * mu p ≤ r + rho p * c r := by
-      have h₁ := mul_le_mul_of_nonpos_left hcrμ (neg_nonpos.mpr (abs_nonneg (rho p)))
-      have h₂ := mul_le_mul_of_nonneg_right (neg_abs_le (rho p)) hcr
-      linarith only [hr₀.1, h₁, h₂]
     have hHalf : h / 2 ≤ t - r := by linarith [hr.2]
     have hFull : t - r ≤ h := by linarith [hr.1]
-    have hLow : q ≤ x - c r := by dsimp [x]; linarith [monotone_extendedLogBoundary hb hr₀.2]
+    have hLow : q ≤ x - c r := by dsimp [x]; linarith [hmono hr₀.2]
     have hHigh : x - c r ≤ (H + 1) * q := by
       have hholder := hHolder r (ht.trans hr.1.le) t hr₀.2
       have hS := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hFull) hH
       dsimp [x, q]
       linarith only [hholder, hS]
     have hK := heatGaussian_dyadic_diff_lower hh hHalf hFull hLow hHigh
-    have hEq : y - c r = (x - c r) + q := by linarith
+    have hShift : y - c r = (x - c r) + q := by linarith
     dsimp [D, F]
-    rw [← mul_sub, hEq]
+    rw [← mul_sub, hShift]
     calc
-      _ = Real.exp (-|rho p| * mu p) * (dyadicGaussianConstant H / q) := by unfold A; ring
-      _ ≤ _ := mul_le_mul (Real.exp_le_exp.mpr hρ) hK
-        (div_nonneg (dyadicGaussianConstant_pos H).le hq.le) (Real.exp_nonneg _)
+      _ = W * (dyadicGaussianConstant H / q) := by unfold A; ring
+      _ ≤ _ := mul_le_mul (hweight r (ht.trans hr.1.le)) hK
+        (div_nonneg (dyadicGaussianConstant_pos H).le hq.le) (hweightNonneg r hr₀.1)
   have hMass : (A / q) * (c (t - h / 2) - c (t - h)) ≤ ∫ r in I, D r ∂μ := by
     have hi : IntegrableOn (fun _ : ℝ ↦ A / q) I μ := integrableOn_const (measure_Ioc_lt_top.ne)
     have hBound := setIntegral_mono_on hi (hD.mono_set hI) measurableSet_Ioc hDlow
     have hMeas : μ.real I = c (t - h / 2) - c (t - h) := by
       rw [measureReal_def]
-      change (premiumCutoffMeasure hb (Ioc (t - h) (t - h / 2))).toReal = _
-      rw [premiumCutoffMeasure_Ioc, ENNReal.toReal_ofReal
-        (sub_nonneg.mpr (monotone_extendedLogBoundary hb (by linarith)))]
+      change ((continuousStieltjes c hmono hc).measure (Ioc (t - h) (t - h / 2))).toReal = _
+      rw [StieltjesFunction.measure_Ioc, continuousStieltjes_apply, continuousStieltjes_apply,
+        ENNReal.toReal_ofReal (sub_nonneg.mpr (hmono (by linarith)))]
     rw [setIntegral_const, smul_eq_mul, hMeas, mul_comm] at hBound
     exact hBound
   have hTot : (∫ r in I, D r ∂μ) ≤ ∫ r in Ioc 0 t, D r ∂μ :=
     setIntegral_mono_set hD (ae_restrict_of_forall_mem measurableSet_Ioc hD₀) (Eventually.of_forall hI)
-  have hEq : (∫ r in Ioc 0 t, D r ∂μ) =
-      (heatGaussian t x - heatGaussian t y) / (1 - rho p) := by
+  have hEq : (∫ r in Ioc 0 t, D r ∂μ) = G t x - G t y := by
     rw [show (∫ r in Ioc 0 t, D r ∂μ) = (∫ r in Ioc 0 t, F x r ∂μ) - ∫ r in Ioc 0 t, F y r ∂μ from
-      integral_sub hFx hFy]
-    change premiumBoundaryStieltjesVelocity hb t x - premiumBoundaryStieltjesVelocity hb t y = _
-    rw [premiumBoundaryStieltjesVelocity_eq_gaussian_of_stopping hb ht₀
-      (by simpa only [c, extendedLogBoundary_eq p b ht₀.le] using hx),
-      premiumBoundaryStieltjesVelocity_eq_gaussian_of_stopping hb ht₀
-      (by simpa only [c, extendedLogBoundary_eq p b ht₀.le] using hy), sub_div]
+      integral_sub hFx hFy, hFxEq, hFyEq]
   have hBound := (hMass.trans hTot).trans_eq hEq
-  have hUp := heatGaussian_diff_upper hε hte (show x ≤ y by linarith)
+  have hUp := hG t hte x hx y (by linarith)
   rw [hxy] at hUp
-  have hh' := hBound.trans (div_le_div_of_nonneg_right hUp (one_sub_rho_pos p).le)
   have hAlg : A * (c (t - h / 2) - c (t - h)) ≤ L * h := by
     have hh'' : A / q * (c (t - h / 2) - c (t - h)) ≤ L * q := by
-      simpa only [L, div_mul_eq_mul_div] using hh'
+      exact hBound.trans hUp
     rw [div_mul_eq_mul_div, div_le_iff₀ hq] at hh''
     exact hh''.trans_eq (by rw [mul_assoc, ← pow_two, show q ^ 2 = h from Real.sq_sqrt hh.le])
   rw [div_mul_eq_mul_div, le_div_iff₀ hA]
   linarith only [hAlg]
 
-/-- A half-Hölder modulus on a positive time tail improves to a Lipschitz
-bound there by the stopping-side Stieltjes equation. -/
-theorem extendedLogBoundary_sub_le_of_halfHolder {p : Parameters} {b : ℝ → ℝ}
-    (hb : IsExerciseBoundary p b) {ε H : ℝ} (hε : 0 < ε) (hH : 0 ≤ H)
-    (hHolder : ∀ s ≥ ε, ∀ t ≥ s,
-      extendedLogBoundary p b t - extendedLogBoundary p b s ≤ H * Real.sqrt (t - s)) :
-    ∃ C ≥ (0 : ℝ), ∀ s ≥ ε, ∀ t ≥ s,
-      extendedLogBoundary p b t - extendedLogBoundary p b s ≤ C * (t - s) := by
-  obtain ⟨D, hD, hShell⟩ := cutoff_dyadic_shell_le hb hε hH hHolder
-  let c := extendedLogBoundary p b
+/-- An exercise-side Stieltjes equation upgrades a half-Hölder cutoff to a
+Lipschitz cutoff on a positive time tail. -/
+theorem stieltjesCutoff_sub_le_of_halfHolder {c w : ℝ → ℝ} {G : ℝ → ℝ → ℝ}
+    (hmono : Monotone c) (hc : Continuous c) {ε H W L : ℝ}
+    (hε : 0 < ε) (hH : 0 ≤ H) (hW : 0 < W) (hL : 0 ≤ L)
+    (hHolder : ∀ s ≥ ε, ∀ t ≥ s, c t - c s ≤ H * Real.sqrt (t - s))
+    (hweightNonneg : ∀ r > 0, 0 ≤ w r) (hweight : ∀ r ≥ ε, W ≤ w r)
+    (hG : ∀ t ≥ ε, ∀ x > c t, ∀ y ≥ x, G t x - G t y ≤ L * (y - x))
+    (hIdentity : ∀ t ≥ ε, ∀ x > c t,
+      IntegrableOn (fun r ↦ w r * heatGaussian (t - r) (x - c r)) (Ioc 0 t)
+        (continuousStieltjes c hmono hc).measure ∧
+      (∫ r in Ioc 0 t, w r * heatGaussian (t - r) (x - c r)
+        ∂(continuousStieltjes c hmono hc).measure) = G t x) :
+    ∃ C ≥ (0 : ℝ), ∀ s ≥ ε, ∀ t ≥ s, c t - c s ≤ C * (t - s) := by
+  obtain ⟨D, hD, hShell⟩ := cutoff_dyadic_shell_le hmono hc hε hH hW hL hHolder
+    hweightNonneg hweight hG hIdentity
   refine ⟨2 * D, by positivity, fun s hs t hst ↦ ?_⟩
   rcases hst.eq_or_lt with hst | hst
   · simp [hst]
@@ -213,9 +209,45 @@ theorem extendedLogBoundary_sub_le_of_halfHolder {p : Parameters} {b : ℝ → �
   have hArg : Tendsto (fun n ↦ t - d n) atTop (𝓝 t) := by
     simpa only [sub_zero] using (tendsto_const_nhds (x := t)).sub hd₀
   have hLeft : Tendsto (fun n ↦ c (t - d n) - c s) atTop (𝓝 (c t - c s)) :=
-    ((continuous_extendedLogBoundary hb).continuousAt.tendsto.comp hArg).sub_const _
+    (hc.continuousAt.tendsto.comp hArg).sub_const _
   have hRight : Tendsto (fun n ↦ 2 * D * (h - d n)) atTop (𝓝 (2 * D * h)) := by
     simpa only [sub_zero] using ((tendsto_const_nhds (x := h)).sub hd₀).const_mul (2 * D)
   exact le_of_tendsto_of_tendsto' hLeft hRight hPartial
+
+/-- A half-Hölder modulus on a positive time tail improves to a Lipschitz
+bound there by the stopping-side Stieltjes equation. -/
+theorem extendedLogBoundary_sub_le_of_halfHolder {p : Parameters} {b : ℝ → ℝ}
+    (hb : IsExerciseBoundary p b) {ε H : ℝ} (hε : 0 < ε) (hH : 0 ≤ H)
+    (hHolder : ∀ s ≥ ε, ∀ t ≥ s,
+      extendedLogBoundary p b t - extendedLogBoundary p b s ≤ H * Real.sqrt (t - s)) :
+    ∃ C ≥ (0 : ℝ), ∀ s ≥ ε, ∀ t ≥ s,
+      extendedLogBoundary p b t - extendedLogBoundary p b s ≤ C * (t - s) := by
+  let c := extendedLogBoundary p b
+  let w := fun r ↦ Real.exp (r + rho p * c r)
+  let G := fun t x ↦ heatGaussian t x / (1 - rho p)
+  let W := Real.exp (-|rho p| * mu p)
+  let L := ((Real.sqrt (4 * Real.pi))⁻¹ / ε) / (1 - rho p)
+  have hL : 0 ≤ L := div_nonneg (div_nonneg (by positivity) hε.le) (one_sub_rho_pos p).le
+  apply stieltjesCutoff_sub_le_of_halfHolder (c := c) (w := w) (G := G) (W := W) (L := L)
+    (monotone_extendedLogBoundary hb) (continuous_extendedLogBoundary hb) hε hH
+    (Real.exp_pos _) hL hHolder (fun _ _ ↦ Real.exp_nonneg _) ?_ ?_ ?_
+  · intro r hr
+    have hr₀ := hε.le.trans hr
+    have hcr : 0 ≤ c r := sub_nonneg.mpr (extendedBoundaryGap_mem_Icc hb r).2
+    have hcrμ : c r ≤ mu p := sub_le_self _ (extendedBoundaryGap_mem_Icc hb r).1
+    have h₁ := mul_le_mul_of_nonpos_left hcrμ (neg_nonpos.mpr (abs_nonneg (rho p)))
+    have h₂ := mul_le_mul_of_nonneg_right (neg_abs_le (rho p)) hcr
+    exact Real.exp_le_exp.mpr (by linarith only [hr₀, h₁, h₂])
+  · intro t ht x _ y hxy
+    change heatGaussian t x / (1 - rho p) - heatGaussian t y / (1 - rho p) ≤ L * (y - x)
+    rw [← sub_div]
+    simpa only [L, div_mul_eq_mul_div] using
+      div_le_div_of_nonneg_right (heatGaussian_diff_upper hε ht hxy) (one_sub_rho_pos p).le
+  · intro t ht x hx
+    have ht₀ := hε.trans_le ht
+    refine ⟨integrableOn_premiumCutoffKernel_of_stopping hb hx, ?_⟩
+    change premiumBoundaryStieltjesVelocity hb t x = _
+    exact premiumBoundaryStieltjesVelocity_eq_gaussian_of_stopping hb ht₀
+      (by simpa only [c, extendedLogBoundary_eq p b ht₀.le] using hx)
 
 end AmericanPut

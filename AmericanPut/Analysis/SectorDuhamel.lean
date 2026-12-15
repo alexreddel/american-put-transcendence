@@ -56,13 +56,13 @@ private theorem real_mul_mem_timeSector {δ : ℝ} {z : ℂ} (hz : z ∈ timeSec
     (mul_le_mul_of_nonneg_right hq.2 (norm_nonneg _)).trans_lt (by simpa using hz.2)⟩
 
 /-- Duhamel integration along the ray segment, with endpoints of measure zero. -/
-noncomputable def sectorDuhamel (S : ℂ → F →L[ℂ] E) (N : E → F)
-    (w : ℂ → E) (z : ℂ) : E :=
+noncomputable def sectorDuhamel {X : Type*} (S : ℂ → F →L[ℂ] E) (N : X → F)
+    (w : ℂ → X) (z : ℂ) : E :=
   ∫ q in Ioo (0 : ℝ) 1, z • S ((1 - (q : ℂ)) * z) (N (w ((q : ℂ) * z)))
 
 omit [CompleteSpace E] in
-private theorem duhamel_integrand_continuousOn {δ : ℝ} {S : ℂ → F →L[ℂ] E} {N : E → F}
-    {w : ℂ → E} (hS : ContinuousOn S (timeSector δ)) (hN : Continuous N)
+private theorem duhamel_integrand_continuousOn {X : Type*} [TopologicalSpace X]
+    {δ : ℝ} {S : ℂ → F →L[ℂ] E} {N : X → F} {w : ℂ → X} (hS : ContinuousOn S (timeSector δ)) (hN : Continuous N)
     (hw : ContinuousOn w (timeSector δ)) :
     ContinuousOn (fun p : ℂ × ℝ ↦ p.1 • S ((1 - (p.2 : ℂ)) * p.1) (N (w ((p.2 : ℂ) * p.1))))
       (timeSector δ ×ˢ Ioo (0 : ℝ) 1) := by
@@ -161,8 +161,8 @@ theorem analyticOnNhd_sectorDuhamel {δ C M : ℝ} {S : ℂ → F →L[ℂ] E} {
 omit [CompleteSpace E] in
 /-- The segment integrand is integrable under an inverse square-root
 operator bound and a bound on the forcing. -/
-theorem integrable_sectorDuhamel {δ C M : ℝ} {S : ℂ → F →L[ℂ] E} {N : E → F}
-    {w : ℂ → E} (hS : ContinuousOn S (timeSector δ)) (hN : Continuous N)
+theorem integrable_sectorDuhamel {X : Type*} [TopologicalSpace X]
+    {δ C M : ℝ} {S : ℂ → F →L[ℂ] E} {N : X → F} {w : ℂ → X} (hS : ContinuousOn S (timeSector δ)) (hN : Continuous N)
     (hw : ContinuousOn w (timeSector δ))
     (hC : 0 ≤ C) (hK : ∀ z ∈ timeSector δ, ‖S z‖ * Real.sqrt ‖z‖ ≤ C)
     (hM : ∀ y ∈ timeSector δ, ‖N (w y)‖ ≤ M)

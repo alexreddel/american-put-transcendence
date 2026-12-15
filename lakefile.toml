@@ -8,11 +8,6 @@ autoImplicit = false
 pp.unicode.fun = true
 
 [[require]]
-name = "MathFin"
-git = "https://github.com/formal-applied-math/formal-mathfin.git"
-rev = "7932a03ef3c9e28446becdf7880b128a779e1891"
-
-[[require]]
 name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.36.0"

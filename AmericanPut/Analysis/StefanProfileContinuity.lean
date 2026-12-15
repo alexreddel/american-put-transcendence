@@ -14,7 +14,7 @@ namespace AmericanPut
 open Filter MeasureTheory Set
 open scoped Interval Topology
 
-private theorem continuousAt_stefanGaussian (k : ℝ) {t x : ℝ} (ht : 0 < t) :
+theorem continuousAt_stefanGaussian (k : ℝ) {t x : ℝ} (ht : 0 < t) :
     ContinuousAt (fun q : ℝ × ℝ ↦ stefanGaussian k q.1 q.2) (t, x) := by
   have h₁ : Real.sqrt (4 * Real.pi * t) ≠ 0 := (Real.sqrt_pos.mpr (by positivity)).ne'
   have h₂ : 4 * t ≠ 0 := (by positivity : 0 < 4 * t).ne'
@@ -22,7 +22,7 @@ private theorem continuousAt_stefanGaussian (k : ℝ) {t x : ℝ} (ht : 0 < t) :
   fun_prop (disch := first | exact h₁ | exact h₂)
 
 set_option maxHeartbeats 800000 in
-private theorem continuousAt_stefanGaussian_potential
+theorem continuousAt_stefanGaussian_potential
     {k : ℝ} (hk : 0 ≤ k) {a g : ℝ → ℝ} (ha : Continuous a) (hgm : Measurable g)
     (hgc : ContinuousOn g (Ioi 0))
     (hgI : ∀ T > 0, IntervalIntegrable (fun r ↦ |g r|) volume 0 T)

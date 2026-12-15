@@ -1,184 +1,253 @@
-/-
-The comparison argument is adapted from Robert Martin's AmericanPutConvexity,
-commit 5dabcb0a3c4988d05079d1fe40fc4634218ac69e, `Hyper/Lower.lean` and
-`Hyper/Put.lean`. The upstream license is in `LICENSES/AmericanPutConvexity.txt`.
--/
-import MathFin.Models.BlackScholes.American.Stopping.Regularity.SmoothComparison
-import MathFin.Models.BlackScholes.American.Stopping.Regularity.PositiveExerciseBoundary
+import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.MeasureTheory.Measure.Typeclasses.Probability
 
-/-! # The perpetual limit of the stopping boundary
+/-!
+# The perpetual comparison for a stopped payoff family
 
-The stationary payoff-matching cap places the normalized exercise boundary
-above its perpetual level. A discounted correction to the stationary tail
-places each stock price strictly above that level in continuation eventually.
+The argument uses the smooth contact of an exponential tail with the put
+payoff and equality of discounted exponential expectations at sampled times.
+A sample that stops at the contact level or at maturity gives the lower bound.
 -/
 
 namespace AmericanPut.Stochastic
 
-open Filter MeasureTheory ProbabilityTheory Set
-open MathFin.BlackScholes.AmericanPut.Boundary
-open MathFin.BlackScholes.AmericanPut.Stopping
+open Filter MeasureTheory Set
 open scoped NNReal Topology
 
-private theorem lower_generator_test {k x : ℝ} (hk : 0 ≤ k) {T : ℝ≥0} (hT : 0 < T)
-    {F : ℝ × ℝ → ℝ} (hF : ContDiff ℝ 2 F)
-    (hinit : F (0, 0) = canonicalPrice k 0 x T)
-    (htouch : ∀ᶠ z in 𝓝 (0, 0), F z ≤ canonicalDiscountedPlane k 0 x T z) :
-    planeGenerator F (0, 0) ≤ 0 := by
-  obtain ⟨G, hG, hcompact, heq⟩ := exists_compact_test hF (0, 0)
-  rw [← planeGenerator_congr heq]
-  by_contra! hpositive
-  have hdrift : ∀ᶠ z in 𝓝 (0, 0), 0 < planeGenerator G z :=
-    (planeGenerator_continuous hG).continuousAt.eventually_const_lt hpositive
-  have hbelow : ∀ᶠ z in 𝓝 (0, 0), G z ≤ canonicalDiscountedPlane k 0 x T z := by
-    filter_upwards [htouch, heq] with z hz hGz
-    rwa [hGz]
-  obtain ⟨R, hR, _, δ, hδ, hδT, hsub⟩ :=
-    exists_driverRectangle_subset k 0 (hbelow.and hdrift) (R₀ := 1) zero_lt_one hT
-  let θ := rawRectangleExitRule k 0 x R δ
-  have hstop : ∀ᵐ ω ∂gaussianLimit,
-      G (θ.time ω, brownian (θ.time ω) ω) ≤
-        canonicalDiscountedPrice k 0 x T (θ.time ω) ω := by
-    filter_upwards [rawRectangleExit_path_mem_ae k 0 x hR hδ] with ω hω
-    have h := (hsub (hω.2 (θ.time ω) le_rfl)).1
-    rw [canonicalDiscountedPlane_path k 0 x ((θ.le_horizon ω).trans hδT) ω] at h
-    exact h
-  obtain ⟨A, hA⟩ := hcompact.exists_bound_of_continuous hG.continuous
-  have hU := canonicalDiscountedPrice_supermartingale (h := 0) hk x T
-  have hcont := canonicalDiscountedPrice_continuous (h := 0) hk x T
-  have hbound := canonicalDiscountedPrice_bound (h := 0) hk x T
-  have hmean := (integral_mono_ae
-    (planeValue_stopped_integrable hG.continuous θ (fun s _ y => hA (s, y)))
-    (candidate_stopped_integrable hU hcont hbound θ) hstop).trans
-      (expected_stoppedValue_le_initial hU hcont hbound θ)
-  rw [plane_dynkin_compact hG hcompact θ, heq.self_of_nhds, hinit,
-    integral_congr_ae (canonicalDiscountedPrice_initial k 0 x T)] at hmean
-  simp only [integral_const, probReal_univ, one_smul] at hmean
-  have hcontradiction := expected_rectangle_drift_pos k 0 x hR hδ hG hcompact
-    (fun z hz => (hsub hz).2)
-  change 0 < ∫ ω, planeDrift G (θ.time ω) ω ∂gaussianLimit at hcontradiction
-  linarith
+/-- The put payoff in unit-strike logarithmic stock coordinates. -/
+noncomputable def perpetualPayoff (x : ℝ) : ℝ :=
+  max (1 - Real.exp x) 0
 
-private theorem neg_price_subsolution {k : ℝ} (hk : 0 ≤ k) :
-    SmoothPricingSubsolutionOn k 0 (fun z => -canonicalPrice k 0 z.1 z.2)
-      {z | 0 < z.2} := by
-  intro z hz F hF hinit htouch
-  let T := z.2.toNNReal
-  have htime : 0 < z.2 := hz
-  have hT : (T : ℝ) = z.2 := Real.coe_toNNReal _ htime.le
-  let Φ : ℝ × ℝ → ℝ := pricingTestKernel (fun y => -F y) k 0 z.1 T
-  have hΦ : ContDiff ℝ 2 Φ := pricingTestKernel_contDiff hF.neg k 0 z.1 T
-  have hΦ0 : Φ (0, 0) = canonicalPrice k 0 z.1 T := by
-    simpa [Φ, pricingTestKernel, hT] using congrArg Neg.neg hinit
-  have hmap : Tendsto (fun w : ℝ × ℝ =>
-      (z.1 + (k - 0 - 1) * w.1 + Real.sqrt 2 * w.2, (T : ℝ) - w.1))
-        (𝓝 (0, 0)) (𝓝 z) := by
-    convert (show Continuous (fun w : ℝ × ℝ =>
-      (z.1 + (k - 0 - 1) * w.1 + Real.sqrt 2 * w.2, (T : ℝ) - w.1)) by fun_prop).tendsto
-        (0, 0) using 1
-    simp [hT]
-  have hΦtouch : ∀ᶠ w in 𝓝 (0, 0), Φ w ≤ canonicalDiscountedPlane k 0 z.1 T w := by
-    filter_upwards [hmap.eventually htouch] with w hw
-    exact mul_le_mul_of_nonneg_left (neg_le.mp hw) (Real.exp_pos _).le
-  have htest := lower_generator_test hk (Real.toNNReal_pos.mpr htime) hΦ hΦ0 hΦtouch
-  change planeGenerator (pricingTestKernel (fun y => -F y) k 0 z.1 T) (0, 0) ≤ 0 at htest
-  rw [pricingTestKernel_generator hF.neg, hT] at htest
-  simp only [pricingOperator, deriv.fun_neg'] at htest ⊢
-  linarith
+/-- The decaying solution obtained from value matching at the perpetual join. -/
+noncomputable def perpetualTail (m d x : ℝ) : ℝ :=
+  (1 - Real.exp d) * Real.exp (-m * (x - d))
 
-private theorem tail_sub_discount_pricing (k d : ℝ) (z : ℝ × ℝ) :
-    pricingOperator k 0 (fun w => stationaryPutTail k d w.1 - Real.exp (-k * w.2)) z = 0 := by
-  have hderiv := (((hasDerivAt_id' z.2).const_mul (-k)).exp).deriv
-  have htail := stationaryPutTail_pricingOperator k d k 0 z
-  have hroot : k + (k - 0 - 1) * k - k ^ 2 = 0 := by ring
-  rw [hroot, zero_mul] at htail
-  unfold pricingOperator at htail ⊢
-  simp only [deriv_const_sub', deriv_const, hderiv] at htail ⊢
-  simp only [sub_eq_add_neg, deriv_add_const']
-  linarith
+theorem perpetualPayoff_nonneg (x : ℝ) : 0 ≤ perpetualPayoff x :=
+  le_max_right _ _
 
-private theorem tail_sub_discount_le_price {k d x t : ℝ} (hk : 0 < k) (hx : d ≤ x)
-    (ht : 0 < t) :
-    stationaryPutTail k d x - Real.exp (-k * t) ≤ canonicalPrice k 0 x t := by
-  let R := max x (d + t)
-  let F : ℝ × ℝ → ℝ := fun w => stationaryPutTail k d w.1 - Real.exp (-k * w.2)
-  have hF : ContDiff ℝ 2 F := by unfold F stationaryPutTail; fun_prop
-  have hbound (y s : ℝ) (hs : s ≤ y - d) : F (y, s) ≤ canonicalPrice k 0 y s := by
-    have htail : stationaryPutTail k d y ≤ Real.exp (-k * (y - d)) :=
-      mul_le_of_le_one_left (Real.exp_pos _).le (sub_le_self _ (Real.exp_pos _).le)
-    have hdisc : Real.exp (-k * (y - d)) ≤ Real.exp (-k * s) :=
-      Real.exp_le_exp.mpr (mul_le_mul_of_nonpos_left hs (neg_nonpos.mpr hk.le))
-    exact (sub_nonpos.mpr (htail.trans hdisc)).trans
-      ((le_max_right _ _).trans (canonicalPrice_bounds (h := 0) hk.le y s).1)
-  have hcomp := smoothPricingSubsolution_le (k := k) (h := 0) (L := d) (R := R)
-    (a := 0) (T := t) (F := fun w => -F w) (u := fun w => -canonicalPrice k 0 w.1 w.2)
-    hk.le ht (canonicalPrice_continuous (h := 0) hk.le).neg.continuousOn
-    hF.neg.continuous.continuousOn hF.neg.contDiffOn
-    (fun z hz => neg_price_subsolution hk.le z hz.2.1)
-    (fun z _ => by rw [pricingOperator_neg, tail_sub_discount_pricing, neg_zero])
-    (fun y hy => neg_le_neg (hbound y 0 (sub_nonneg.mpr hy.1)))
-    (fun s _ => neg_le_neg (by
-      have hp := (le_max_left (1 - Real.exp d) 0).trans
-        (canonicalPrice_bounds (h := 0) hk.le d s).1
-      exact (sub_le_self _ (Real.exp_pos _).le).trans
-        (by simpa only [F, stationaryPutTail_at_join] using hp)))
-    (fun s hs => neg_le_neg (hbound R s (hs.2.trans
-      (le_sub_iff_add_le'.mpr (le_max_right x (d + t))))))
-  exact neg_le_neg_iff.mp (hcomp (x, t) ⟨⟨hx, le_max_left _ _⟩, ht.le, le_rfl⟩)
+theorem perpetualPayoff_le_one (x : ℝ) : perpetualPayoff x ≤ 1 :=
+  max_le (sub_le_self _ (Real.exp_pos _).le) zero_le_one
 
-private theorem payoff_lt_stationary_tail {k d x : ℝ} (hk : 0 < k)
-    (hd : Real.exp d = k / (1 + k)) (hx : d < x) (hx0 : x ≤ 0) :
-    putPayoff x < stationaryPutTail k d x := by
-  have hdlt : Real.exp d < 1 := by
-    rw [hd]
-    exact (div_lt_iff₀ (by positivity)).2 (by linarith)
-  have hj : (1 - Real.exp d) * k = Real.exp d := by
-    rw [hd]
-    field_simp
-    ring
-  have hl := mul_le_mul_of_nonneg_left (Real.add_one_le_exp (-k * (x - d)))
-    (sub_nonneg.mpr hdlt.le)
-  have hu := mul_lt_mul_of_pos_left (Real.add_one_lt_exp (sub_ne_zero.mpr hx.ne'))
+private theorem perpetual_join_identity {m d : ℝ} (hm : 0 < m)
+    (hjoin : Real.exp d = m / (1 + m)) :
+    (1 - Real.exp d) * m = Real.exp d := by
+  rw [hjoin]
+  field_simp [show 1 + m ≠ 0 by positivity]
+  ring
+
+theorem perpetualTail_at_join {m d : ℝ} (hd : d ≤ 0) :
+    perpetualTail m d d = perpetualPayoff d := by
+  have hpayoff : 0 ≤ 1 - Real.exp d :=
+    sub_nonneg.mpr (Real.exp_le_one_iff.mpr hd)
+  simp only [perpetualTail, perpetualPayoff, sub_self, mul_zero, Real.exp_zero, mul_one,
+    max_eq_left hpayoff]
+
+/-- The exponential continuation formula dominates the payoff strictly away
+from the join if its slope and level agree there. -/
+theorem perpetualPayoff_lt_tail_off_join {m d x : ℝ} (hm : 0 < m) (hd : d < 0)
+    (hjoin : Real.exp d = m / (1 + m)) (hx : x ≠ d) :
+    perpetualPayoff x < perpetualTail m d x := by
+  have ha : 0 < 1 - Real.exp d := sub_pos.mpr (Real.exp_lt_one_iff.mpr hd)
+  have hleft := mul_le_mul_of_nonneg_left (Real.add_one_le_exp (-m * (x - d))) ha.le
+  have hright := mul_lt_mul_of_pos_left (Real.add_one_lt_exp (sub_ne_zero.mpr hx))
     (Real.exp_pos d)
-  rw [← Real.exp_add, add_sub_cancel] at hu
-  rw [putPayoff, max_eq_left (sub_nonneg.mpr (Real.exp_le_one_iff.mpr hx0)), stationaryPutTail]
-  nlinarith only [hl, hu, congrArg (fun a => a * (x - d)) hj]
+  have hprod : Real.exp d * Real.exp (x - d) = Real.exp x := by
+    rw [← Real.exp_add]
+    congr 1
+    ring
+  rw [hprod] at hright
+  apply max_lt
+  · unfold perpetualTail
+    have he := congrArg (fun v : ℝ => v * (x - d)) (perpetual_join_identity hm hjoin)
+    nlinarith only [hleft, hright, he]
+  · exact mul_pos ha (Real.exp_pos _)
 
-/-- The zero-dividend stopping boundary tends to the perpetual level in units of strike. -/
-theorem canonicalStockBoundary_tendsto {k : ℝ} (hk : 0 < k) :
-    Tendsto (canonicalStockBoundary k 0) atTop (𝓝 (k / (1 + k))) := by
-  let L := k / (1 + k)
-  let d := Real.log L
-  have hLpos : 0 < L := div_pos hk (by positivity)
-  have hLlt : L < 1 := (div_lt_iff₀ (by positivity)).2 (by linarith)
-  have hd : Real.exp d = L := Real.exp_log hLpos
-  have hd0 : d < 0 := Real.log_neg hLpos hLlt
-  have hroot : 0 ≤ k + (k - 0 - 1) * k - k ^ 2 := by nlinarith only []
-  refine tendsto_order.2 ⟨?_, ?_⟩
-  · intro a ha
-    filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
-    apply ha.trans_le
-    change L ≤ canonicalStockBoundary k 0 t
-    rw [← hd]
-    exact (canonicalPrice_contact_iff hk.le d ht).mp
-      (canonicalPrice_contact_below_stationary_join hk le_rfl hk.le hk hd0 hd hroot le_rfl ht.le)
-  · intro a ha
-    let s := min a 1
-    let x := Real.log s
-    have hs : L < s := lt_min ha hLlt
-    have hsexp : Real.exp x = s := Real.exp_log (hLpos.trans hs)
-    have hx : d < x := Real.log_lt_log hLpos hs
-    have hx0 : x ≤ 0 := Real.exp_le_one_iff.mp (hsexp.trans_le (min_le_right _ _))
-    have hgap := payoff_lt_stationary_tail hk hd hx hx0
-    have hlim : Tendsto (fun t : ℝ => Real.exp (-k * t)) atTop (𝓝 0) :=
-      Real.tendsto_exp_atBot.comp (tendsto_id.const_mul_atTop_of_neg (neg_lt_zero.mpr hk))
-    have hsmall : ∀ᶠ t : ℝ in atTop,
-        Real.exp (-k * t) < stationaryPutTail k d x - putPayoff x :=
-      hlim.eventually (Iio_mem_nhds (sub_pos.mpr hgap))
-    filter_upwards [eventually_gt_atTop (0 : ℝ), hsmall] with t ht hst
-    have hprice : putPayoff x < canonicalPrice k 0 x t := by
-      linarith only [hst, tail_sub_discount_le_price hk hx.le ht]
-    have hcont := (canonicalPrice_strict_continuation_iff hk.le x ht).mp hprice
-    exact (hcont.trans_eq hsexp).trans_le (min_le_left _ _)
+theorem perpetualPayoff_le_tail {m d : ℝ} (hm : 0 < m) (hd : d < 0)
+    (hjoin : Real.exp d = m / (1 + m)) (x : ℝ) :
+    perpetualPayoff x ≤ perpetualTail m d x := by
+  by_cases hx : x = d
+  · subst x
+    exact (perpetualTail_at_join (m := m) hd.le).ge
+  · exact (perpetualPayoff_lt_tail_off_join hm hd hjoin hx).le
+
+theorem perpetualTail_le_one {m d x : ℝ} (hm : 0 ≤ m) (hd : d ≤ 0) (hx : d ≤ x) :
+    perpetualTail m d x ≤ 1 := by
+  have ha : 0 ≤ 1 - Real.exp d := sub_nonneg.mpr (Real.exp_le_one_iff.mpr hd)
+  have he : Real.exp (-m * (x - d)) ≤ 1 :=
+    Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hm) (sub_nonneg.mpr hx))
+  calc
+    perpetualTail m d x ≤ (1 - Real.exp d) * 1 := mul_le_mul_of_nonneg_left he ha
+    _ ≤ 1 := by simp only [mul_one]; exact sub_le_self _ (Real.exp_pos _).le
+
+/-- Discounting the exponential stock tail with the characteristic root
+reduces to the Brownian exponential of coefficient −√2 m. -/
+theorem discounted_perpetualTail_factor {k h m d x t w : ℝ}
+    (hroot : k + (k - h - 1) * m - m ^ 2 = 0) :
+    Real.exp (-k * t) * perpetualTail m d (x + (k - h - 1) * t + Real.sqrt 2 * w) =
+      perpetualTail m d x *
+        Real.exp ((-Real.sqrt 2 * m) * w - (-Real.sqrt 2 * m) ^ 2 * t / 2) := by
+  unfold perpetualTail
+  have hs : (Real.sqrt 2 : ℝ) ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+  calc
+    _ = (1 - Real.exp d) *
+        Real.exp (-k * t + -m * (x + (k - h - 1) * t + Real.sqrt 2 * w - d)) := by
+      rw [Real.exp_add]
+      ring
+    _ = (1 - Real.exp d) *
+        Real.exp (-m * (x - d) + ((-Real.sqrt 2 * m) * w - (-Real.sqrt 2 * m) ^ 2 * t / 2)) := by
+      congr 2
+      rw [mul_pow, neg_sq, hs]
+      linear_combination -t * hroot
+    _ = _ := by rw [Real.exp_add]; ring
+
+/-- If waiting for sufficiently small positive times cannot improve the
+discounted intrinsic payoff, the exercise source is nonnegative. -/
+theorem exerciseSource_nonneg_of_small_wait {k h s : ℝ}
+    (hwait : ∀ᶠ t : ℝ in 𝓝[>] 0, Real.exp (-k * t) - s * Real.exp (-h * t) ≤ 1 - s) :
+    h * s ≤ k := by
+  let f := fun t : ℝ => Real.exp (-k * t) - s * Real.exp (-h * t)
+  have h₁ := ((hasDerivAt_id (0 : ℝ)).const_mul (-k)).exp
+  have h₂ := (((hasDerivAt_id (0 : ℝ)).const_mul (-h)).exp).const_mul s
+  have hd : HasDerivAt f (h * s - k) 0 := by
+    have hd' : HasDerivAt f (-k - s * (-h)) 0 := by
+      simpa only [f, id_eq, mul_zero, Real.exp_zero, mul_one, one_mul] using (h₁.fun_sub h₂)
+    rwa [show -k - s * (-h) = h * s - k by ring] at hd'
+  have hf₀ : f 0 = 1 - s := by simp [f]
+  have hlim := hd.tendsto_slope.mono_left (nhdsGT_le_nhdsNE (0 : ℝ))
+  have hnonpos : ∀ᶠ t : ℝ in 𝓝[>] 0, slope f 0 t ≤ 0 := by
+    filter_upwards [hwait, self_mem_nhdsWithin (a := (0 : ℝ)) (s := Ioi 0)] with t ht ht₀
+    rw [slope_def_field, sub_zero]
+    exact div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (by rw [hf₀]; exact ht)) ht₀.le
+  exact sub_nonpos.mp (le_of_tendsto hlim hnonpos)
+
+/-- A family of measurable stock observations at nonnegative sampled times. -/
+structure StoppedPayoffFamily (ι Ω : Type*) [MeasurableSpace Ω] where
+  time : ι → Ω → ℝ≥0
+  logSpot : ι → Ω → ℝ
+  measurable_time : ∀ i, Measurable (time i)
+  measurable_logSpot : ∀ i, Measurable (logSpot i)
+
+namespace StoppedPayoffFamily
+
+variable {ι Ω : Type*} [MeasurableSpace Ω] (A : StoppedPayoffFamily ι Ω)
+
+noncomputable def discountedPayoff (k : ℝ) (i : ι) (ω : Ω) : ℝ :=
+  Real.exp (-k * (A.time i ω : ℝ)) * perpetualPayoff (A.logSpot i ω)
+
+noncomputable def discountedTail (k m d : ℝ) (i : ι) (ω : Ω) : ℝ :=
+  Real.exp (-k * (A.time i ω : ℝ)) * perpetualTail m d (A.logSpot i ω)
+
+noncomputable def expectedPayoff (P : Measure Ω) (k : ℝ) (i : ι) : ℝ :=
+  ∫ ω, A.discountedPayoff k i ω ∂P
+
+/-- The option value over the given family of admissible samples. -/
+noncomputable def value (P : Measure Ω) (k : ℝ) : ℝ :=
+  sSup (Set.range (A.expectedPayoff P k))
+
+/-- The expectation identity required by optional sampling for the discounted
+exponential tail. -/
+def PreservesTail (P : Measure Ω) (k m d x : ℝ) : Prop :=
+  ∀ i, Integrable (A.discountedTail k m d i) P ∧
+    (∫ ω, A.discountedTail k m d i ω ∂P) = perpetualTail m d x
+
+private theorem integrable_discountedPayoff (P : Measure Ω) [IsFiniteMeasure P] {k : ℝ}
+    (hk : 0 ≤ k) (i : ι) : Integrable (A.discountedPayoff k i) P := by
+  have ht : Measurable (fun ω => (A.time i ω : ℝ)) :=
+    NNReal.continuous_coe.measurable.comp (A.measurable_time i)
+  have hs := A.measurable_logSpot i
+  have hm : Measurable (A.discountedPayoff k i) := by
+    unfold discountedPayoff perpetualPayoff
+    fun_prop
+  apply (integrable_const (1 : ℝ)).mono' hm.aestronglyMeasurable
+  filter_upwards with ω
+  unfold discountedPayoff
+  rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (Real.exp_pos _).le (perpetualPayoff_nonneg _))]
+  have he : Real.exp (-k * (A.time i ω : ℝ)) ≤ 1 :=
+    Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hk) (A.time i ω).coe_nonneg)
+  exact (mul_le_mul_of_nonneg_left (perpetualPayoff_le_one _) (Real.exp_pos _).le).trans
+    (by simpa only [mul_one] using he)
+
+theorem expectedPayoff_le_perpetualTail (P : Measure Ω) [IsFiniteMeasure P] {k m d x : ℝ}
+    (hk : 0 ≤ k) (hm : 0 < m) (hd : d < 0) (hjoin : Real.exp d = m / (1 + m))
+    (hpreserves : A.PreservesTail P k m d x) (i : ι) :
+    A.expectedPayoff P k i ≤ perpetualTail m d x := by
+  rw [expectedPayoff, ← (hpreserves i).2]
+  apply integral_mono_ae (A.integrable_discountedPayoff P hk i) (hpreserves i).1
+  exact Eventually.of_forall fun ω => mul_le_mul_of_nonneg_left
+    (perpetualPayoff_le_tail hm hd hjoin _) (Real.exp_pos _).le
+
+private theorem bddAbove_expectedPayoff (P : Measure Ω) [IsFiniteMeasure P] {k m d x : ℝ}
+    (hk : 0 ≤ k) (hm : 0 < m) (hd : d < 0) (hjoin : Real.exp d = m / (1 + m))
+    (hpreserves : A.PreservesTail P k m d x) :
+    BddAbove (Set.range (A.expectedPayoff P k)) := by
+  refine ⟨perpetualTail m d x, ?_⟩
+  rintro _ ⟨i, rfl⟩
+  exact A.expectedPayoff_le_perpetualTail P hk hm hd hjoin hpreserves i
+
+theorem value_le_perpetualTail [Nonempty ι] (P : Measure Ω) [IsFiniteMeasure P] {k m d x : ℝ}
+    (hk : 0 ≤ k) (hm : 0 < m) (hd : d < 0) (hjoin : Real.exp d = m / (1 + m))
+    (hpreserves : A.PreservesTail P k m d x) :
+    A.value P k ≤ perpetualTail m d x := by
+  refine csSup_le (range_nonempty _) ?_
+  rintro _ ⟨i, rfl⟩
+  exact A.expectedPayoff_le_perpetualTail P hk hm hd hjoin hpreserves i
+
+/-- If immediate exercise is available at the perpetual join, it attains
+the value over the admissible family. -/
+theorem value_at_join [Nonempty ι] (P : Measure Ω) [IsProbabilityMeasure P] {k m d : ℝ}
+    (hk : 0 ≤ k) (hm : 0 < m) (hd : d < 0) (hjoin : Real.exp d = m / (1 + m))
+    (hpreserves : A.PreservesTail P k m d d) (i : ι)
+    (himmediate : ∀ᵐ ω ∂P, A.time i ω = 0 ∧ A.logSpot i ω = d) :
+    A.value P k = perpetualPayoff d := by
+  apply le_antisymm
+  · rw [← perpetualTail_at_join (m := m) hd.le]
+    exact A.value_le_perpetualTail P hk hm hd hjoin hpreserves
+  · have he : A.expectedPayoff P k i = perpetualPayoff d := by
+      rw [expectedPayoff]
+      calc
+        _ = ∫ _ : Ω, perpetualPayoff d ∂P := by
+          apply integral_congr_ae
+          filter_upwards [himmediate] with ω ⟨ht, hs⟩
+          simp [discountedPayoff, ht, hs]
+        _ = _ := by simp
+    rw [← he]
+    exact le_csSup (A.bddAbove_expectedPayoff P hk hm hd hjoin hpreserves) (mem_range_self i)
+
+/-- If a sample hits the join exactly or expires above the join, the
+discounted tail differs from the optimal sampled payoff value by at most the
+discounted unit-strike payoff bound. -/
+theorem perpetualGap_bounds [Nonempty ι] (P : Measure Ω) [IsProbabilityMeasure P]
+    {k m d x : ℝ} {T : ℝ≥0}
+    (hk : 0 ≤ k) (hm : 0 < m) (hd : d < 0) (hjoin : Real.exp d = m / (1 + m))
+    (hpreserves : A.PreservesTail P k m d x) (i : ι)
+    (hexit : ∀ᵐ ω ∂P, A.logSpot i ω = d ∨ (A.time i ω = T ∧ d ≤ A.logSpot i ω)) :
+    0 ≤ perpetualTail m d x - A.value P k ∧
+      perpetualTail m d x - A.value P k ≤ Real.exp (-k * (T : ℝ)) := by
+  refine ⟨sub_nonneg.mpr (A.value_le_perpetualTail P hk hm hd hjoin hpreserves), ?_⟩
+  have hle : A.expectedPayoff P k i ≤ A.value P k :=
+    le_csSup (A.bddAbove_expectedPayoff P hk hm hd hjoin hpreserves) (mem_range_self i)
+  have hgap :
+      perpetualTail m d x - A.expectedPayoff P k i ≤ Real.exp (-k * (T : ℝ)) := by
+    rw [← (hpreserves i).2, expectedPayoff,
+      ← integral_sub (hpreserves i).1 (A.integrable_discountedPayoff P hk i)]
+    have hb : ∀ᵐ ω ∂P, A.discountedTail k m d i ω - A.discountedPayoff k i ω ≤
+        Real.exp (-k * (T : ℝ)) := by
+      filter_upwards [hexit] with ω hω
+      unfold discountedTail discountedPayoff
+      rcases hω with hω | ⟨ht, hx⟩
+      · rw [hω, perpetualTail_at_join (m := m) hd.le, sub_self]
+        exact (Real.exp_pos _).le
+      · rw [ht, ← mul_sub]
+        have hv := (sub_le_self (perpetualTail m d (A.logSpot i ω))
+          (perpetualPayoff_nonneg (A.logSpot i ω))).trans (perpetualTail_le_one hm.le hd.le hx)
+        simpa only [mul_one] using mul_le_mul_of_nonneg_left hv (Real.exp_pos _).le
+    have h := integral_mono_ae ((hpreserves i).1.sub (A.integrable_discountedPayoff P hk i))
+      (integrable_const (Real.exp (-k * (T : ℝ)))) hb
+    simpa only [Pi.sub_apply, integral_const, probReal_univ, one_smul] using h
+  exact (sub_le_sub_left hle _).trans hgap
+
+end StoppedPayoffFamily
 
 end AmericanPut.Stochastic

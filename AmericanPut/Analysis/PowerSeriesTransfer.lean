@@ -120,13 +120,14 @@ theorem rawSectorEquation_of_convolutionCoeffs_eq_zero {m : ℕ} {r : ℝ} (hr :
     {B : ℕ → ℂ⟦X⟧} (hP : ∀ e ∈ P.support, coeff 0 (P.coeff e) = 0)
     (hK : ∀ e ∈ P.support, HasHalfPowerExpansion (K e) (formalBorel (P.coeff e)) r)
     (hW : ∀ n, HasHalfPowerExpansion (W n) (B n) r)
-    (hzero : ∀ n x, 0 < x → AmericanPut.convolutionPolynomialCoeffs P.support K jetList W n x = 0) :
+    (hzero : ∀ n x, x ∈ Set.Ioo (0 : ℝ) r →
+      AmericanPut.convolutionPolynomialCoeffs P.support K jetList W n x = 0) :
     P.eval₂ C (rawSectorJets (fun n ↦ formalLaplace (B n))) = 0 := by
   ext n : 1
   rw [map_zero]
   let A (e : Fin m →₀ ℕ) := formalBorel (P.coeff e)
   have hβ : (∑ e ∈ P.support, betaMonomialCoeffs (A e) B (jetList e) n) = 0 := by
-    refine HasHalfPowerExpansion.eq_zero hr ?_ (fun x hx ↦ hzero n x hx.1)
+    refine HasHalfPowerExpansion.eq_zero hr ?_ (hzero n)
     exact HasHalfPowerExpansion.finset_sum _ fun e he ↦
       convolutionMonomialCoeffs_hasHalfPowerExpansion (hK e he) hW (jetList e) n
   have hB (n : ℕ) : coeff 0 (B n) = 0 := (hW n).1 0 (by decide)
@@ -148,7 +149,8 @@ theorem rawSectorEquation_of_convolutionPolynomial_eq_zero {m : ℕ} {r : ℝ} (
     (hpoly : ∀ x > 0, AmericanPut.convolutionPolynomial P.support K jetList (AmericanPut.integerShiftSum W) x = 0) :
     P.eval₂ C (rawSectorJets (fun n ↦ formalLaplace (B n))) = 0 :=
   rawSectorEquation_of_convolutionCoeffs_eq_zero hr P hP hK hW
-    (AmericanPut.convolutionPolynomialCoeffs_eq_zero P.support jetList hKc hK0 hWc hW0 hcoeff hpoly)
+    (fun n x hx ↦ AmericanPut.convolutionPolynomialCoeffs_eq_zero
+      P.support jetList hKc hK0 hWc hW0 hcoeff hpoly n x hx.1)
 
 private theorem convolutionMonomialCoeffs_zero_index (K : ℝ → ℂ) (W : ℕ → ℝ → ℂ) (js : List ℕ) :
     AmericanPut.convolutionMonomialCoeffs K W js 0 = AmericanPut.convolutionMonomial K (W 0) js := by

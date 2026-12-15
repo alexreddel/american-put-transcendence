@@ -195,18 +195,28 @@ theorem stefanPulseForcing_eq_convolution {a g : ℝ → ℝ} {k t y r u : ℝ}
 set_option maxHeartbeats 800000 in
 /-- Integrability of the Gaussian pulse contributions on the triangle,
 including the singular corner where both time variables approach maturity. -/
-theorem integrable_stefanPulseForcing_layer {a g : ℝ → ℝ} (ha : Measurable a) (hgM : Measurable g)
+theorem integrable_stefanPulseForcing_layer_of_weight {a g f : ℝ → ℝ}
+    (ha : Measurable a) (hgM : Measurable g) (hfM : Measurable f)
     {k t M : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hM : 0 ≤ M) (y : ℝ)
     (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t))
-    (hlocal : ∀ r ∈ Ioc (t / 2) t, |g r| ≤ M) :
-    Integrable (fun q : ℝ × ℝ ↦ if q.1 < q.2 then stefanPulseForcing a g k t y q.1 q.2 * g q.1 else 0)
+    (hf : IntegrableOn (fun r ↦ |f r|) (Ioc 0 t))
+    (hlocal : ∀ r ∈ Ioc (t / 2) t, |g r| + |f r| ≤ M) :
+    Integrable (fun q : ℝ × ℝ ↦ if q.1 < q.2 then stefanPulseForcing a g k t y q.1 q.2 * f q.1 else 0)
       ((volume.restrict (Ioc 0 t)).prod (volume.restrict (Ioc 0 t))) := by
   let C₀ := (Real.sqrt (4 * Real.pi))⁻¹
   let C := C₀ * (|k - 1| + 1 + k * Real.sqrt t)
   have hC₀ : 0 ≤ C₀ := by dsimp [C₀]; positivity
   have hC : 0 ≤ C := by dsimp [C]; positivity
-  refine integrable_triangle_of_layer_bound ht hC hM hg hlocal (F := fun r u ↦
-    stefanPulseForcing a g k t y r u * g r) ?_ ?_
+  have habs r : |(|g r| + |f r|)| = |g r| + |f r| :=
+    abs_of_nonneg (add_nonneg (abs_nonneg _) (abs_nonneg _))
+  have hsum : IntegrableOn (fun r ↦ |(|g r| + |f r|)|) (Ioc 0 t) := by
+    rw [show (fun r ↦ |(|g r| + |f r|)|) = (fun r ↦ |g r|) + (fun r ↦ |f r|) by
+      funext r
+      exact habs r]
+    exact hg.add hf
+  refine integrable_triangle_of_layer_bound ht hC hM hsum (fun r hr ↦ ?_) (F := fun r u ↦
+    stefanPulseForcing a g k t y r u * f r) ?_ ?_
+  · simpa only [habs] using hlocal r hr
   · simp_rw [stefanPulseForcing, (hasDerivAt_heatGaussian_space _ _).deriv]
     unfold heatGaussian
     fun_prop
@@ -255,7 +265,25 @@ theorem integrable_stefanPulseForcing_layer {a g : ℝ → ℝ} (ha : Measurable
           mul_le_of_le_one_left (norm_nonneg _) hExp
         _ ≤ _ := (norm_sub_le _ _).trans ((add_le_add h₁ h₂).trans_eq (by dsimp [C]; ring))
     rw [norm_mul, Real.norm_eq_abs]
-    exact (mul_le_mul_of_nonneg_right hLocal (abs_nonneg _)).trans_eq (by ring)
+    refine (mul_le_mul_of_nonneg_right hLocal (abs_nonneg _)).trans ?_
+    rw [abs_of_nonneg (add_nonneg (abs_nonneg (g r)) (abs_nonneg (f r))),
+      abs_of_nonneg (add_nonneg (abs_nonneg (g u)) (abs_nonneg (f u)))]
+    calc
+      _ = C / (t - r) * |f r| * (1 + |g u|) := by dsimp [h]; ring
+      _ ≤ C / (t - r) * (|g r| + |f r|) * (1 + (|g u| + |f u|)) := by
+        gcongr
+        · exact le_add_of_nonneg_left (abs_nonneg _)
+        · exact le_add_of_nonneg_right (abs_nonneg _)
+
+/-- Pulse weights equal to the wall velocity give the unweighted layer estimate. -/
+theorem integrable_stefanPulseForcing_layer {a g : ℝ → ℝ} (ha : Measurable a) (hgM : Measurable g)
+    {k t M : ℝ} (ht : 0 < t) (hk : 0 ≤ k) (hM : 0 ≤ M) (y : ℝ)
+    (hg : IntegrableOn (fun r ↦ |g r|) (Ioc 0 t))
+    (hlocal : ∀ r ∈ Ioc (t / 2) t, |g r| ≤ M) :
+    Integrable (fun q : ℝ × ℝ ↦ if q.1 < q.2 then stefanPulseForcing a g k t y q.1 q.2 * g q.1 else 0)
+      ((volume.restrict (Ioc 0 t)).prod (volume.restrict (Ioc 0 t))) :=
+  integrable_stefanPulseForcing_layer_of_weight ha hgM hgM ht hk (M := M + M)
+    (add_nonneg hM hM) y hg hg (fun r hr ↦ add_le_add (hlocal r hr) (hlocal r hr))
 
 /-- Fubini on the triangular time region occupied by source pulses. -/
 theorem intervalIntegral_triangle_swap {a b : ℝ} (hab : a ≤ b) {F : ℝ → ℝ → ℝ}

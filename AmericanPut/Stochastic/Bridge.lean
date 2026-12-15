@@ -1,224 +1,171 @@
-import AmericanPut.MainTheorem
-import AmericanPut.Stochastic.GaussianPricing
-import AmericanPut.Stochastic.Perpetual
-import MathFin.Models.BlackScholes.American.Stopping.Regularity.BoundaryContinuity
-import MathFin.Models.BlackScholes.American.Stopping.Regularity.BoundaryPhysicalUnits
+import AmericanPut.Dividends.Model
+import Mathlib.Probability.BrownianMotion.Basic
+import Mathlib.Probability.Process.Stopping
 
-/-! # Optimal stopping and the exercise-premium representation
+/-! # The Brownian stopping problem for the American put
 
-MathFin defines the American put by optimal stopping in the usual Brownian
-filtration. Its exercise threshold is the supremum of the in-the-money spots
-where its stopping value equals the immediate payoff. This module transfers
-the results for the premium representation to that stopping value.
+The choice of probability space, Brownian motion, and filtration is explicit.
+The definition uses stopping times bounded by the time to maturity.
 -/
 
 namespace AmericanPut.Stochastic
 
-open Analysis Filter MeasureTheory ProbabilityTheory Set
-open MathFin.BlackScholes.AmericanPut.Boundary
-open MathFin.BlackScholes.AmericanPut.Stopping
-open scoped NNReal Topology
+open MeasureTheory ProbabilityTheory Set
+open scoped NNReal
 
-/-- The zero-dividend optimal stopping put under the usual Brownian filtration.
-The maturity is clipped to zero for negative real arguments. -/
-noncomputable def optimalStoppingPut (p : Parameters) (stock time : ℝ) : ℝ :=
-  brownianUsualAmericanPut p.strike p.rate 0 p.volatility stock time.toNNReal
+variable {Ω : Type*} [MeasurableSpace Ω]
 
-/-- The contact-set threshold of the optimal stopping put in stock units. -/
-noncomputable def optimalStoppingBoundary (p : Parameters) (time : ℝ) : ℝ :=
-  brownianUsualExerciseBoundary p.strike p.rate 0 p.volatility time.toNNReal
+/-- Black–Scholes stock process for constant parameters and initial stock price. -/
+noncomputable def stockProcess (p : Dividends.Parameters) (W : ℝ≥0 → Ω → ℝ)
+    (stock : ℝ) (u : ℝ≥0) (ω : Ω) : ℝ :=
+  stock * Real.exp (Dividends.drift p * u + p.volatility * W u ω)
 
-/-- The stopping value is the supremum of the expected discounted intrinsic payoff
-over the stopping rules bounded by maturity. -/
-theorem optimalStoppingPut_eq_sSup (p : Parameters) (stock time : ℝ) :
-    let μ := completedMeasure gaussianLimit
-    let : MeasurableSpace (ℝ≥0 → ℝ) := completedMeasurableSpace gaussianLimit
-    optimalStoppingPut p stock time = sSup (range
-      (fun rule : MathFin.StoppingRule brownianUsualFiltration time.toNNReal ↦
-        ∫ ω, Real.exp (-p.rate * (rule.time ω : ℝ)) *
-          max (p.strike - stock * Real.exp
-            ((p.rate - p.volatility ^ 2 / 2) * (rule.time ω : ℝ) +
-              p.volatility * brownian (rule.time ω) ω)) 0 ∂μ)) := by
-  simp only [optimalStoppingPut, brownianUsualAmericanPut, americanPutValue, MathFin.stoppingValue,
-    putRewardAt, putReward, MathFin.gbmValue, sub_zero, image_univ]
+/-- Payoff at a stopping time, discounted to valuation time. -/
+noncomputable def discountedPutPayoff (p : Dividends.Parameters) (W : ℝ≥0 → Ω → ℝ)
+    (stock : ℝ) (τ : Ω → ℝ≥0) (ω : Ω) : ℝ :=
+  Real.exp (-p.rate * τ ω) * max (p.strike - stockProcess p W stock (τ ω) ω) 0
 
-/-- The threshold is the supremum of the contact set restricted to stock prices
-between zero and the strike. -/
-theorem optimalStoppingBoundary_eq_sSup (p : Parameters) (time : ℝ) :
-    optimalStoppingBoundary p time = sSup {stock : ℝ | 0 ≤ stock ∧ stock ≤ p.strike ∧
-      optimalStoppingPut p stock time = p.strike - stock} := rfl
+/-- Values attained by stopping rules that take values between zero and maturity. -/
+noncomputable def stoppingValues (p : Dividends.Parameters) (μ : Measure Ω)
+    (F : Filtration ℝ≥0 ‹MeasurableSpace Ω›) (W : ℝ≥0 → Ω → ℝ)
+    (stock : ℝ) (time : ℝ≥0) : Set ℝ :=
+  {v | ∃ τ : Ω → ℝ≥0, IsStoppingTime F (fun ω ↦ (τ ω : WithTop ℝ≥0)) ∧
+    (∀ ω, τ ω ≤ time) ∧ v = ∫ ω, discountedPutPayoff p W stock τ ω ∂μ}
 
-theorem optimalStoppingBoundary_at_expiry (p : Parameters) :
-    optimalStoppingBoundary p 0 = p.strike := by
-  unfold optimalStoppingBoundary brownianUsualExerciseBoundary
-  rw [Real.toNNReal_zero]
-  let : MeasurableSpace (ℝ≥0 → ℝ) := completedMeasurableSpace gaussianLimit
-  exact threshold_at_expiry brownian_completed_measurable
-    brownian_isPreBrownianReal_completed.eval_zero_ae_eq_zero p.strike_pos.le p.rate_pos.le
+/-- The stopping value, as a function of spot and nonnegative maturity. -/
+noncomputable def optimalStoppingPut (p : Dividends.Parameters) (μ : Measure Ω)
+    (F : Filtration ℝ≥0 ‹MeasurableSpace Ω›) (W : ℝ≥0 → Ω → ℝ)
+    (stock : ℝ) (time : ℝ≥0) : ℝ :=
+  sSup (stoppingValues p μ F W stock time)
 
-theorem optimalStoppingBoundary_eq_scaled_canonical (p : Parameters) {time : ℝ}
-    (htime : 0 ≤ time) :
-    optimalStoppingBoundary p time =
-      p.strike * canonicalStockBoundary (normalizedRate p.rate p.volatility) 0
-        (p.volatility ^ 2 / 2 * time) := by
-  rcases htime.eq_or_lt with hzero | hpos
-  · subst time
-    rw [optimalStoppingBoundary_at_expiry, mul_zero,
-      canonicalStockBoundary_initial (normalizedRate_pos p.rate_pos p.volatility_pos).le, mul_one]
-  · simpa only [optimalStoppingBoundary, normalizedRate, mul_zero, zero_div] using
-      brownianUsualExerciseBoundary_eq_scaled_canonical p.strike_pos p.rate_pos
-        (le_refl (0 : ℝ)) p.rate_pos.le p.volatility_pos hpos
+/-- The upper endpoint of the contact set in spot. This convention gives
+the strike at expiry. -/
+noncomputable def optimalStoppingBoundary (p : Dividends.Parameters) (μ : Measure Ω)
+    (F : Filtration ℝ≥0 ‹MeasurableSpace Ω›) (W : ℝ≥0 → Ω → ℝ) (time : ℝ≥0) : ℝ :=
+  sSup {s ∈ Icc 0 p.strike | optimalStoppingPut p μ F W s time = p.strike - s}
 
-theorem optimalStoppingBoundary_continuousOn (p : Parameters) :
-    ContinuousOn (optimalStoppingBoundary p) (Ici 0) := by
-  have hk := normalizedRate_pos p.rate_pos p.volatility_pos
-  have hscale : Continuous (fun time : ℝ ↦ p.volatility ^ 2 / 2 * time) :=
-    continuous_const.mul continuous_id
-  have hmap : MapsTo (fun time : ℝ ↦ p.volatility ^ 2 / 2 * time) (Ici 0) (Ici 0) := by
-    intro time htime
-    change 0 ≤ p.volatility ^ 2 / 2 * time
-    exact mul_nonneg (div_nonneg (sq_nonneg _) (by norm_num)) htime
-  exact (continuousOn_const.mul
-    ((canonicalStockBoundary_continuousOn hk le_rfl hk.le).comp hscale.continuousOn hmap)).congr
-      (fun _ htime ↦ optimalStoppingBoundary_eq_scaled_canonical p htime)
+/-- The Brownian exercise boundary, with maturity written as a real number. -/
+noncomputable def brownianExerciseBoundary (p : Dividends.Parameters) (μ : Measure Ω)
+    (F : Filtration ℝ≥0 ‹MeasurableSpace Ω›) (W : ℝ≥0 → Ω → ℝ) (t : ℝ) : ℝ :=
+  optimalStoppingBoundary p μ F W t.toNNReal
 
-theorem optimalStoppingBoundary_antitone (p : Parameters) :
-    Antitone (optimalStoppingBoundary p) := by
-  intro start finish htime
-  let : MeasurableSpace (ℝ≥0 → ℝ) := completedMeasurableSpace gaussianLimit
-  exact threshold_antitone_horizon (𝓕 := brownianUsualFiltration) (q := 0)
-    (σ := p.volatility) brownian_completed_measurable
-    brownian_isPreBrownianReal_completed.eval_zero_ae_eq_zero p.strike_pos.le p.rate_pos.le
-    (Real.toNNReal_mono htime)
+variable (p : Dividends.Parameters) (μ : Measure Ω) (F : Filtration ℝ≥0 ‹MeasurableSpace Ω›)
+    (W : ℝ≥0 → Ω → ℝ)
 
-theorem optimalStoppingBoundary_interior (p : Parameters) {time : ℝ} (htime : 0 < time) :
-    optimalStoppingBoundary p time ∈ Ioo 0 p.strike := by
-  have hk := normalizedRate_pos p.rate_pos p.volatility_pos
-  have hscale : 0 < p.volatility ^ 2 / 2 * time :=
-    mul_pos (div_pos (sq_pos_of_pos p.volatility_pos) (by norm_num)) htime
-  rw [optimalStoppingBoundary_eq_scaled_canonical p htime.le]
-  refine ⟨mul_pos p.strike_pos (canonicalStockBoundary_pos hk le_rfl hk.le hscale.le), ?_⟩
-  simpa only [mul_one] using
-    mul_lt_mul_of_pos_left (canonicalStockBoundary_lt_one (h := 0) hk.le hscale) p.strike_pos
+theorem stoppingValues_nonempty (stock : ℝ) (time : ℝ≥0) :
+    (stoppingValues p μ F W stock time).Nonempty :=
+  ⟨_, fun _ ↦ 0, isStoppingTime_const F 0, fun _ ↦ zero_le, rfl⟩
 
-theorem optimalStoppingBoundary_tendsto (p : Parameters) :
-    Tendsto (optimalStoppingBoundary p) atTop (𝓝 (perpetualBoundary p)) := by
-  let k := normalizedRate p.rate p.volatility
-  have hk : 0 < k := normalizedRate_pos p.rate_pos p.volatility_pos
-  have hscale : 0 < p.volatility ^ 2 / 2 :=
-    div_pos (sq_pos_of_pos p.volatility_pos) (by norm_num)
-  have htime : Tendsto (fun time : ℝ ↦ p.volatility ^ 2 / 2 * time) atTop atTop :=
-    tendsto_id.const_mul_atTop hscale
-  have hlimit := ((canonicalStockBoundary_tendsto hk).comp htime).const_mul p.strike
-  have hperpetual : p.strike * (k / (1 + k)) = perpetualBoundary p := by
-    have hvol : p.volatility ^ 2 ≠ 0 := pow_ne_zero _ p.volatility_pos.ne'
-    dsimp only [k, normalizedRate, perpetualBoundary]
-    rw [show 1 + 2 * p.rate / p.volatility ^ 2 =
-        (p.volatility ^ 2 + 2 * p.rate) / p.volatility ^ 2 by rw [add_div, div_self hvol],
-      div_div_div_cancel_right₀ hvol, ← mul_div_assoc]
-  rw [hperpetual] at hlimit
-  refine hlimit.congr' ?_
-  filter_upwards [eventually_ge_atTop (0 : ℝ)] with time htime
-  exact (optimalStoppingBoundary_eq_scaled_canonical p htime).symm
+omit [MeasurableSpace Ω] in
+private theorem discountedPutPayoff_bounds {stock : ℝ} (hs : 0 ≤ stock)
+    (τ : Ω → ℝ≥0) (ω : Ω) :
+    0 ≤ discountedPutPayoff p W stock τ ω ∧ discountedPutPayoff p W stock τ ω ≤ p.strike := by
+  have hpayoff : max (p.strike - stockProcess p W stock (τ ω) ω) 0 ≤ p.strike := by
+    apply max_le _ p.strike_pos.le
+    apply sub_le_self
+    unfold stockProcess
+    positivity
+  have hdisc : Real.exp (-p.rate * τ ω) ≤ 1 :=
+    Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr p.rate_pos.le) (τ ω).2)
+  unfold discountedPutPayoff
+  constructor
+  · exact mul_nonneg (Real.exp_pos _).le (le_max_right _ _)
+  · exact (mul_le_mul_of_nonneg_left hpayoff (Real.exp_pos _).le).trans
+      (mul_le_of_le_one_left p.strike_pos.le hdisc)
 
-theorem perpetualBoundary_le_optimalStoppingBoundary (p : Parameters) (time : ℝ) :
-    perpetualBoundary p ≤ optimalStoppingBoundary p time := by
-  apply le_of_tendsto (optimalStoppingBoundary_tendsto p)
-  filter_upwards [eventually_ge_atTop time] with future hfuture
-  exact optimalStoppingBoundary_antitone p hfuture
-
-/-- The contact-set supremum is attained. -/
-theorem optimalStoppingPut_at_boundary (p : Parameters) (time : ℝ) :
-    optimalStoppingPut p (optimalStoppingBoundary p time) time =
-      p.strike - optimalStoppingBoundary p time := by
-  let : MeasurableSpace (ℝ≥0 → ℝ) := completedMeasurableSpace gaussianLimit
-  have hcontact := threshold_mem_exerciseSet (𝓕 := brownianUsualFiltration) (q := 0)
-    (σ := p.volatility) (T := time.toNNReal) brownian_completed_measurable
-    brownian_isPreBrownianReal_completed.eval_zero_ae_eq_zero p.strike_pos.le p.rate_pos.le
-  exact hcontact.2.2
-
-/-- The early-exercise premium identity in physical units for the stopping value. -/
-def HasEarlyExercisePremium (p : Parameters) : Prop :=
-  ∀ stock > 0, ∀ time > 0,
-    optimalStoppingPut p stock time = premiumPut p (optimalStoppingBoundary p) stock time
-
-/-- The normalized stopping-value representation implies the physical premium identity. -/
-theorem hasEarlyExercisePremium_of_gaussianPremium (p : Parameters)
-    (hgaussian : ∀ x t, 0 < t →
-      canonicalPrice (normalizedRate p.rate p.volatility) 0 x t =
-        gaussianPremiumPut (normalizedRate p.rate p.volatility)
-          (canonicalLogBoundary (normalizedRate p.rate p.volatility) 0) x t) :
-    HasEarlyExercisePremium p := by
-  intro stock hstock time htime
-  have hk : diffusionDiscountRate p = normalizedRate p.rate p.volatility := by
-    unfold diffusionDiscountRate diffusionTimeScale normalizedRate
-    rw [div_div_eq_mul_div, mul_comm p.rate]
-  have hz : normalizedRate 0 p.volatility = 0 := by simp [normalizedRate]
-  have hboundary (t : ℝ) (ht : 0 < t) :
-      optimalStoppingBoundary p t = p.strike * Real.exp
-        (canonicalLogBoundary (normalizedRate p.rate p.volatility) 0 (diffusionTimeScale p * t)) := by
-    simpa only [optimalStoppingBoundary, diffusionTimeScale, hz] using
-      brownianUsualExerciseBoundary_normalization p.strike_pos p.rate_pos le_rfl p.rate_pos.le
-        p.volatility_pos ht
+private theorem expectedDiscountedPutPayoff_le_strike [IsProbabilityMeasure μ] {stock : ℝ}
+    (hs : 0 ≤ stock) (τ : Ω → ℝ≥0) :
+    (∫ ω, discountedPutPayoff p W stock τ ω ∂μ) ≤ p.strike := by
   calc
-    optimalStoppingPut p stock time = p.strike *
-        canonicalPrice (normalizedRate p.rate p.volatility) 0 (Real.log (stock / p.strike))
-          (diffusionTimeScale p * time) := by
-      simpa only [optimalStoppingPut, diffusionTimeScale, hz, Real.coe_toNNReal _ htime.le] using
-        brownianUsualAmericanPut_normalization (q := 0) p.strike_pos p.rate_pos.le
-          p.volatility_pos hstock time.toNNReal
-    _ = premiumPut p (optimalStoppingBoundary p) stock time := by
-      rw [hgaussian _ _ (mul_pos (diffusionTimeScale_pos p) htime),
-        premiumPut_eq_gaussianPremiumPut hboundary hstock htime, hk]
+    _ ≤ ∫ _ : Ω, p.strike ∂μ :=
+      integral_mono_of_nonneg
+        (Filter.Eventually.of_forall fun ω ↦ (discountedPutPayoff_bounds p W hs τ ω).1)
+        (integrable_const _)
+        (Filter.Eventually.of_forall fun ω ↦ (discountedPutPayoff_bounds p W hs τ ω).2)
+    _ = p.strike := by simp
 
-/-- The premium identity implies the premium-equation specification at the stopping boundary. -/
-theorem optimalStoppingBoundary_isExerciseBoundary_of_premium (p : Parameters)
-    (hpremium : HasEarlyExercisePremium p) : IsExerciseBoundary p (optimalStoppingBoundary p) :=
-  { continuous := optimalStoppingBoundary_continuousOn p
-    antitone := (optimalStoppingBoundary_antitone p).antitoneOn (Ici 0)
-    expiry := optimalStoppingBoundary_at_expiry p
-    interior := fun _ htime ↦ optimalStoppingBoundary_interior p htime
-    perpetual := optimalStoppingBoundary_tendsto p
-    premium := fun time htime ↦
-      (optimalStoppingPut_at_boundary p time).symm.trans
-        (hpremium _ (optimalStoppingBoundary_interior p htime).1 time htime) }
+theorem stoppingValues_bddAbove [IsProbabilityMeasure μ] {stock : ℝ}
+    (hs : 0 ≤ stock) (time : ℝ≥0) : BddAbove (stoppingValues p μ F W stock time) := by
+  refine ⟨p.strike, ?_⟩
+  rintro v ⟨τ, _, _, rfl⟩
+  exact expectedDiscountedPutPayoff_le_strike p μ W hs τ
 
-private theorem differentiallyTranscendentalOn_of_eqOn {f g : ℝ → ℝ} {I : Set ℝ}
-    (hI : IsOpen I) (hfg : EqOn f g I) (hg : DifferentiallyTranscendentalOn g I) :
-    DifferentiallyTranscendentalOn f I := by
-  intro n Q hQ hzero
-  apply hg n Q hQ
-  intro t ht
-  have heval : evalDifferentialPolynomial Q g t = evalDifferentialPolynomial Q f t := by
-    unfold evalDifferentialPolynomial
-    apply congrArg (fun values : Fin (n + 2) → ℂ ↦ Q.eval values)
-    funext i
-    refine Fin.cases rfl (fun j ↦ ?_) i
-    simpa only [Fin.cases_succ] using congrArg Complex.ofReal
-      (hfg.iteratedDeriv_of_isOpen hI (j : ℕ) ht).symm
-  exact heval.trans (hzero ht)
+theorem optimalStoppingPut_mono [IsProbabilityMeasure μ] {stock : ℝ} (hs : 0 ≤ stock) :
+    Monotone (optimalStoppingPut p μ F W stock) := by
+  intro s t hst
+  apply csSup_le (stoppingValues_nonempty p μ F W stock s)
+  rintro v ⟨τ, hτ, hbound, rfl⟩
+  exact le_csSup (stoppingValues_bddAbove p μ F W hs t)
+    ⟨τ, hτ, fun ω ↦ (hbound ω).trans hst, rfl⟩
 
-/-- The fixed-spot optimal stopping price is differentially transcendental on an open
-set of continuation maturities under the premium identity. -/
-theorem optimalStoppingPut_differentiallyTranscendental_of_premium (p : Parameters)
-    (hpremium : HasEarlyExercisePremium p)
-    (stock : ℝ) (hstock : perpetualBoundary p < stock) (I : Set ℝ)
-    (hI : IsOpen I) (hInonempty : I.Nonempty)
-    (hIcont : I ⊆ continuationMaturities (optimalStoppingBoundary p) stock) :
-    DifferentiallyTranscendentalOn (optimalStoppingPut p stock) I := by
-  have hb := optimalStoppingBoundary_isExerciseBoundary_of_premium p hpremium
-  exact differentiallyTranscendentalOn_of_eqOn hI
-    (fun time htime ↦ hpremium stock ((perpetualBoundary_pos p).trans hstock) time (hIcont htime).1)
-    (putPrice_differentiallyTranscendental p (optimalStoppingBoundary p) hb stock hstock I hI
-      hInonempty hIcont)
+theorem optimalStoppingPut_le_strike [IsProbabilityMeasure μ] {stock : ℝ} (hs : 0 ≤ stock)
+    (time : ℝ≥0) : optimalStoppingPut p μ F W stock time ≤ p.strike := by
+  apply csSup_le (stoppingValues_nonempty p μ F W stock time)
+  rintro v ⟨τ, _, _, rfl⟩
+  exact expectedDiscountedPutPayoff_le_strike p μ W hs τ
 
-/-- The optimal stopping boundary is differentially transcendental on an open set
-of positive maturities under the premium identity. -/
-theorem optimalStoppingBoundary_differentiallyTranscendental_of_premium (p : Parameters)
-    (hpremium : HasEarlyExercisePremium p) (I : Set ℝ) (hI : IsOpen I)
-    (hInonempty : I.Nonempty) (hIpos : I ⊆ Ioi 0) :
-    DifferentiallyTranscendentalOn (optimalStoppingBoundary p) I :=
-  theoremA p _ (optimalStoppingBoundary_isExerciseBoundary_of_premium p hpremium) I hI hInonempty
-    hIpos
+theorem optimalStoppingPut_at_expiry [IsProbabilityMeasure μ]
+    (hW : IsBrownianReal W μ) (stock : ℝ) :
+    optimalStoppingPut p μ F W stock 0 = max (p.strike - stock) 0 := by
+  have hzeroIntegration :
+      (∫ ω, discountedPutPayoff p W stock (fun _ ↦ 0) ω ∂μ) = max (p.strike - stock) 0 := by
+    calc
+      _ = ∫ _ : Ω, max (p.strike - stock) 0 ∂μ := by
+        apply integral_congr_ae
+        filter_upwards [hW.toIsPreBrownianReal.eval_zero_ae_eq_zero] with ω hω
+        simp [discountedPutPayoff, stockProcess, hω]
+      _ = _ := by simp
+  unfold optimalStoppingPut
+  rw [show stoppingValues p μ F W stock 0 = {max (p.strike - stock) 0} by
+    ext v
+    constructor
+    · rintro ⟨τ, _, hbound, rfl⟩
+      have hτ : τ = fun _ ↦ 0 := funext fun ω ↦ le_antisymm (hbound ω) zero_le
+      simpa only [hτ, mem_singleton_iff] using hzeroIntegration
+    · intro hv
+      exact ⟨fun _ ↦ 0, isStoppingTime_const F 0, fun _ ↦ le_rfl,
+        (mem_singleton_iff.mp hv).trans hzeroIntegration.symm⟩]
+  exact csSup_singleton _
+
+theorem payoff_le_optimalStoppingPut [IsProbabilityMeasure μ] (hW : IsBrownianReal W μ)
+    {stock : ℝ} (hs : 0 ≤ stock) (time : ℝ≥0) :
+    max (p.strike - stock) 0 ≤ optimalStoppingPut p μ F W stock time := by
+  rw [← optimalStoppingPut_at_expiry p μ F W hW stock]
+  exact optimalStoppingPut_mono p μ F W hs zero_le
+
+theorem optimalStoppingPut_at_zero_spot [IsProbabilityMeasure μ] (hW : IsBrownianReal W μ)
+    (time : ℝ≥0) : optimalStoppingPut p μ F W 0 time = p.strike := by
+  refine le_antisymm (optimalStoppingPut_le_strike p μ F W le_rfl time) ?_
+  simpa only [sub_zero, max_eq_left p.strike_pos.le] using
+    payoff_le_optimalStoppingPut p μ F W hW (stock := 0) le_rfl time
+
+theorem optimalStoppingBoundary_at_expiry [IsProbabilityMeasure μ]
+    (hW : IsBrownianReal W μ) : optimalStoppingBoundary p μ F W 0 = p.strike := by
+  unfold optimalStoppingBoundary
+  rw [show {s ∈ Icc 0 p.strike | optimalStoppingPut p μ F W s 0 = p.strike - s} =
+      Icc 0 p.strike by
+    ext s
+    constructor
+    · exact fun hs ↦ hs.1
+    · intro hs
+      exact ⟨hs, (optimalStoppingPut_at_expiry p μ F W hW s).trans
+        (max_eq_left (sub_nonneg.mpr hs.2))⟩]
+  exact csSup_Icc p.strike_pos.le
+
+theorem optimalStoppingBoundary_antitone [IsProbabilityMeasure μ]
+    (hW : IsBrownianReal W μ) : Antitone (optimalStoppingBoundary p μ F W) := by
+  intro start finish htime
+  let contact (t : ℝ≥0) := {s ∈ Icc 0 p.strike | optimalStoppingPut p μ F W s t = p.strike - s}
+  have hzero (t : ℝ≥0) : 0 ∈ contact t :=
+    ⟨⟨le_rfl, p.strike_pos.le⟩, by
+      rw [optimalStoppingPut_at_zero_spot p μ F W hW t, sub_zero]⟩
+  have hbdd : BddAbove (contact start) := ⟨p.strike, fun _ hs => hs.1.2⟩
+  change sSup (contact finish) ≤ sSup (contact start)
+  apply csSup_le ⟨0, hzero finish⟩
+  intro s hs
+  apply le_csSup hbdd
+  refine ⟨hs.1, le_antisymm ?_ ?_⟩
+  · exact (optimalStoppingPut_mono p μ F W hs.1.1 htime).trans hs.2.le
+  · exact (le_max_left _ _).trans (payoff_le_optimalStoppingPut p μ F W hW hs.1.1 start)
 
 end AmericanPut.Stochastic

@@ -12,7 +12,7 @@ namespace AmericanPut
 open Filter MeasureTheory Set
 open scoped Interval Topology
 
-private noncomputable def pulseAtBase (a : ℝ → ℝ) (k t y r s : ℝ) : ℝ :=
+noncomputable def pulseAtBase (a : ℝ → ℝ) (k t y r s : ℝ) : ℝ :=
   Real.exp (-k * (s - r)) * heatGaussian (t - r) (y + a s - a r + (k - 1) * (s - r))
 
 private theorem intervalIntegrable_pulseForcing {a g : ℝ → ℝ} {k t y r s : ℝ}
@@ -37,7 +37,7 @@ private theorem intervalIntegrable_pulseForcing {a g : ℝ → ℝ} {k t y r s :
   ring
 
 set_option maxHeartbeats 500000 in
-private theorem pulseAtBase_eq_integral {a g : ℝ → ℝ} {k t y r s : ℝ}
+theorem pulseAtBase_eq_integral {a g : ℝ → ℝ} {k t y r s : ℝ}
     (hrs : r ≤ s) (ha : ContinuousOn a (Icc r s))
     (hd : ∀ u ∈ Ioo r s, HasDerivAt a (g u) u)
     (hg : IntervalIntegrable g volume r s) :
@@ -70,7 +70,7 @@ private theorem pulseAtBase_eq_integral {a g : ℝ → ℝ} {k t y r s : ℝ}
     (intervalIntegrable_pulseForcing hrs ha hg)]
   simp [pulseAtBase]
 
-private theorem intervalIntegrable_triangle_rows {b : ℝ} (hb : 0 ≤ b) {F : ℝ → ℝ → ℝ}
+theorem intervalIntegrable_triangle_rows {b : ℝ} (hb : 0 ≤ b) {F : ℝ → ℝ → ℝ}
     (hI : Integrable (fun q : ℝ × ℝ ↦ if q.1 < q.2 then F q.1 q.2 else 0)
       ((volume.restrict (Ioc 0 b)).prod (volume.restrict (Ioc 0 b)))) :
     IntervalIntegrable (fun u ↦ ∫ r in (0 : ℝ)..u, F r u) volume 0 b ∧
@@ -100,7 +100,7 @@ private theorem intervalIntegrable_triangle_rows {b : ℝ} (hb : 0 ≤ b) {F : �
       exact ⟨fun hu ↦ ⟨hu.2, hu.1.2⟩, fun hu ↦ ⟨⟨hr.1.trans hu.1, hu.2⟩, hu.1⟩⟩
     rw [hs]
 
-private theorem intervalIntegrable_heatGaussian_source {g : ℝ → ℝ} (hgM : Measurable g)
+theorem intervalIntegrable_heatGaussian_source {g : ℝ → ℝ} (hgM : Measurable g)
     {t M : ℝ} (ht : 0 < t) (hg : IntervalIntegrable (fun r ↦ |g r|) volume 0 t)
     (hlocal : ∀ r ∈ Ioc (t / 2) t, |g r| ≤ M) (y : ℝ) :
     IntervalIntegrable (fun r ↦ heatGaussian (t - r) y * g r) volume 0 t := by
@@ -112,7 +112,7 @@ private theorem intervalIntegrable_heatGaussian_source {g : ℝ → ℝ} (hgM : 
   change stefanGaussian 0 (t - r) (y + id t - id r) * g r = heatGaussian (t - r) y * g r
   rw [stefanGaussian, he, neg_zero, zero_mul, Real.exp_zero, one_mul]
 
-private theorem integral_heatGaussian_pulse_at_base {a : ℝ → ℝ} {k s t r : ℝ}
+theorem integral_heatGaussian_pulse_at_base {a : ℝ → ℝ} {k s t r : ℝ}
     (hst : s < t) (hrs : r < s) (y : ℝ) :
     (∫ x : ℝ, heatGaussian (t - s) (y - x) * stefanGaussian k (s - r) (x + a s - a r)) =
       pulseAtBase a k t y r s := by

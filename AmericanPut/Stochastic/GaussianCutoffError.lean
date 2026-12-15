@@ -1,6 +1,5 @@
 import AmericanPut.Analysis.SpatialCutoff
 import AmericanPut.Stochastic.GaussianAdjoint
-import MathFin.Models.BlackScholes.American.Stopping.Canonical.Price
 import Mathlib.MeasureTheory.Integral.Prod
 
 /-! # Vanishing error of the spatial cutoff in an adjoint Gaussian test -/
@@ -9,7 +8,6 @@ namespace AmericanPut.Stochastic
 
 open Filter MeasureTheory Set
 open AmericanPut.Analysis
-open MathFin.BlackScholes.AmericanPut.Boundary MathFin.BlackScholes.AmericanPut.Stopping
 open scoped Topology Interval ContDiff
 
 noncomputable def adjointCutoffResidual (k x T R y t : ℝ) : ℝ :=
@@ -17,23 +15,22 @@ noncomputable def adjointCutoffResidual (k x T R y t : ℝ) : ℝ :=
       adjointPutKernel k x T y t +
     2 * deriv (spatialCutoff R) y * deriv (fun u ↦ adjointPutKernel k x T u t) y
 
-noncomputable def adjointCutoffError (k x T R t : ℝ) : ℝ :=
-  ∫ y : ℝ, canonicalPrice k 0 y t * adjointCutoffResidual k x T R y t
+noncomputable def adjointCutoffError (P : ℝ → ℝ → ℝ) (k x T R t : ℝ) : ℝ :=
+  ∫ y : ℝ, P y t * adjointCutoffResidual k x T R y t
 
 theorem adjointCutoffResidual_eq_zero {k x T R y t : ℝ}
     (hR : 0 < R) (hy : 2 * R ≤ |y|) : adjointCutoffResidual k x T R y t = 0 := by
   simp [adjointCutoffResidual, deriv_spatialCutoff_eq_zero hR hy,
     deriv2_spatialCutoff_eq_zero hR hy]
 
-private theorem adjointCutoffError_measurable {k : ℝ} (hk : 0 ≤ k) (x T R : ℝ) :
-    Measurable (adjointCutoffError k x T R) := by
+private theorem adjointCutoffError_measurable {P : ℝ → ℝ → ℝ}
+    (hP : Measurable (fun z : ℝ × ℝ ↦ P z.1 z.2)) (k x T R : ℝ) :
+    Measurable (adjointCutoffError P k x T R) := by
   have h₁ := (contDiff_infty_iff_deriv.mp (spatialCutoff_contDiff R)).2
   have hχ₁ : Measurable (deriv (spatialCutoff R)) := h₁.continuous.measurable
   have hχ₂ : Measurable (deriv (deriv (spatialCutoff R))) :=
     (h₁.continuous_deriv (by simp)).measurable
-  have hP : Measurable (fun z : ℝ × ℝ ↦ canonicalPrice k 0 z.2 z.1) := by
-    simpa only [Function.comp_def, Prod.fst_swap, Prod.snd_swap] using
-      (canonicalPrice_continuous (h := 0) hk).measurable.comp measurable_swap
+  have hprice : Measurable (fun z : ℝ × ℝ ↦ P z.2 z.1) := hP.comp measurable_swap
   have hH : Measurable (fun z : ℝ × ℝ ↦ adjointPutKernel k x T z.2 z.1) := by
     unfold adjointPutKernel heatGaussian
     fun_prop
@@ -45,32 +42,35 @@ private theorem adjointCutoffError_measurable {k : ℝ} (hk : 0 ≤ k) (x T R : 
   have hres : Measurable (fun z : ℝ × ℝ ↦ adjointCutoffResidual k x T R z.2 z.1) := by
     exact (((hχ₂.comp measurable_snd).sub ((hχ₁.comp measurable_snd).const_mul (k - 1))).mul hH).add
       (((hχ₁.comp measurable_snd).const_mul 2).mul hHd)
-  exact (hP.mul hres).stronglyMeasurable.integral_prod_right'.measurable
+  exact (hprice.mul hres).stronglyMeasurable.integral_prod_right'.measurable
 
 /-- For a fixed positive cutoff radius the spatial error integrand has compact support. -/
-theorem adjointCutoffError_spatialIntegrable {k x T R t : ℝ}
-    (hk : 0 ≤ k) (hR : 1 ≤ R) (_ht : t < T) :
-    Integrable (fun y ↦ canonicalPrice k 0 y t * adjointCutoffResidual k x T R y t) := by
+theorem adjointCutoffError_spatialIntegrable {P : ℝ → ℝ → ℝ} {k x T R t : ℝ}
+    (hP : Measurable (fun z : ℝ × ℝ ↦ P z.1 z.2)) (hbound : ∀ y t, ‖P y t‖ ≤ 1)
+    (hR : 1 ≤ R) :
+    Integrable (fun y ↦ P y t * adjointCutoffResidual k x T R y t) := by
   have h₁ := (contDiff_infty_iff_deriv.mp (spatialCutoff_contDiff R)).2
   have hχ₁ : Continuous (deriv (spatialCutoff R)) := h₁.continuous
   have hχ₂ : Continuous (deriv (deriv (spatialCutoff R))) := h₁.continuous_deriv (by simp)
-  have hP : Continuous (fun y ↦ canonicalPrice k 0 y t) := by
-    simpa only [Function.comp_def] using (canonicalPrice_continuous (h := 0) hk).comp
-      (show Continuous (fun y : ℝ ↦ (y, t)) by fun_prop)
   have hres : Continuous (fun y ↦ adjointCutoffResidual k x T R y t) := by
     simp_rw [adjointCutoffResidual, adjointPutKernel_deriv_space]
     unfold adjointPutKernel heatGaussian
     fun_prop
-  refine (hP.mul hres).integrable_of_hasCompactSupport
-    (HasCompactSupport.of_support_subset_isCompact (K := Icc (-2 * R) (2 * R)) isCompact_Icc ?_)
-  intro y hy
-  have hRpos : 0 < R := zero_lt_one.trans_le hR
-  have hlt : |y| < 2 * R := by
-    by_contra! h
-    apply hy
-    simp [adjointCutoffResidual_eq_zero hRpos h]
-  obtain ⟨hl, hr⟩ := abs_lt.mp hlt
-  exact ⟨by linarith, hr.le⟩
+  have hresInt : Integrable (fun y ↦ adjointCutoffResidual k x T R y t) := by
+    apply hres.integrable_of_hasCompactSupport
+    refine HasCompactSupport.of_support_subset_isCompact (K := Icc (-2 * R) (2 * R)) isCompact_Icc ?_
+    intro y hy
+    have hRpos : 0 < R := zero_lt_one.trans_le hR
+    have hlt : |y| < 2 * R := by
+      by_contra! h
+      exact hy (adjointCutoffResidual_eq_zero hRpos h)
+    obtain ⟨hl, hr⟩ := abs_lt.mp hlt
+    exact ⟨by linarith, hr.le⟩
+  have hslice : Measurable (fun y : ℝ ↦ P y t) := hP.comp (measurable_id.prodMk measurable_const)
+  refine hresInt.mono (hslice.aestronglyMeasurable.mul hresInt.aestronglyMeasurable)
+    (Eventually.of_forall fun y ↦ ?_)
+  rw [norm_mul]
+  exact mul_le_of_le_one_left (norm_nonneg _) (hbound y t)
 
 private theorem integral_adjointPutKernel_le_one {k x T t : ℝ} (hk : 0 ≤ k) (ht : t < T) :
     (∫ y : ℝ, adjointPutKernel k x T y t) ≤ 1 := by
@@ -141,8 +141,9 @@ private theorem integral_norm_adjointPutKernel_deriv_le {k x T t b : ℝ}
 
 /-- The spatial integral of the adjoint cutoff terms is uniformly
 bounded by a constant times the inverse cutoff radius. -/
-theorem exists_adjointCutoffError_bound {k x T b : ℝ} (hk : 0 ≤ k) (hb : b < T) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ R ≥ 1, ∀ t ≤ b, ‖adjointCutoffError k x T R t‖ ≤ C * R⁻¹ := by
+theorem exists_adjointCutoffError_bound {P : ℝ → ℝ → ℝ} {k x T b : ℝ}
+    (hbound : ∀ y t, ‖P y t‖ ≤ 1) (hk : 0 ≤ k) (hb : b < T) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ R ≥ 1, ∀ t ≤ b, ‖adjointCutoffError P k x T R t‖ ≤ C * R⁻¹ := by
   obtain ⟨L, hL, hcut⟩ := exists_spatialCutoff_deriv_bounds
   let D := (2 * Real.sqrt (T - b))⁻¹ * ∫ z : ℝ, |z| * heatGaussian 1 z
   have hD : 0 ≤ D := mul_nonneg (by positivity)
@@ -150,7 +151,7 @@ theorem exists_adjointCutoffError_bound {k x T b : ℝ} (hk : 0 ≤ k) (hb : b <
   let C := L * (1 + ‖k - 1‖) + 2 * L * D
   refine ⟨C, by dsimp [C]; positivity, ?_⟩
   intro R hR t ht
-  have hspace : ‖adjointCutoffError k x T R t‖ ≤ C * R⁻¹ := by
+  have hspace : ‖adjointCutoffError P k x T R t‖ ≤ C * R⁻¹ := by
     let H := fun y ↦ adjointPutKernel k x T y t
     let d1 := L * (1 + ‖k - 1‖) * R⁻¹
     let d2 := 2 * L * R⁻¹
@@ -164,10 +165,8 @@ theorem exists_adjointCutoffError_bound {k x T b : ℝ} (hk : 0 ≤ k) (hb : b <
             ((integrable_deriv_adjointPutKernel k x T (ht.trans_lt hb)).norm.const_mul d2))
         apply Eventually.of_forall
         intro y
-        have hval := canonicalPrice_bounds (h := 0) hk y t
-        have hp := (putPayoff_nonneg y).trans hval.1
-        rw [norm_mul, Real.norm_of_nonneg hp]
-        apply (mul_le_of_le_one_left (norm_nonneg _) hval.2).trans
+        rw [norm_mul]
+        apply (mul_le_of_le_one_left (norm_nonneg _) (hbound y t)).trans
         unfold adjointCutoffResidual
         apply (norm_add_le _ _).trans
         rw [norm_mul, Real.norm_of_nonneg (adjointPutKernel_nonneg k x T y t), norm_mul,
@@ -197,29 +196,30 @@ theorem exists_adjointCutoffError_bound {k x T b : ℝ} (hk : 0 ≤ k) (hb : b <
 
 /-- The time slice of the spatial cutoff error is integrable on any interval
 ending strictly before the terminal time of the adjoint kernel. -/
-theorem adjointCutoffError_intervalIntegrable {k x T R a b : ℝ}
-    (hk : 0 ≤ k) (hR : 1 ≤ R) (hab : a ≤ b) (hb : b < T) :
-    IntervalIntegrable (adjointCutoffError k x T R) volume a b := by
-  obtain ⟨C, _, hC⟩ := exists_adjointCutoffError_bound (x := x) hk hb
+theorem adjointCutoffError_intervalIntegrable {P : ℝ → ℝ → ℝ} {k x T R a b : ℝ}
+    (hP : Measurable (fun z : ℝ × ℝ ↦ P z.1 z.2)) (hbound : ∀ y t, ‖P y t‖ ≤ 1) (hk : 0 ≤ k) (hR : 1 ≤ R) (hab : a ≤ b) (hb : b < T) :
+    IntervalIntegrable (adjointCutoffError P k x T R) volume a b := by
+  obtain ⟨C, _, hC⟩ := exists_adjointCutoffError_bound (x := x) hbound hk hb
   rw [intervalIntegrable_iff_integrableOn_Icc_of_le hab]
   let : IsFiniteMeasure (volume.restrict (Icc a b)) := ⟨by simp⟩
-  exact (integrable_const (C * R⁻¹)).mono' (adjointCutoffError_measurable hk x T R).aestronglyMeasurable
+  exact (integrable_const (C * R⁻¹)).mono' (adjointCutoffError_measurable hP k x T R).aestronglyMeasurable
     (ae_restrict_of_forall_mem measurableSet_Icc fun t ht ↦ hC R hR t ht.2)
 
 /-- The adjoint terms involving derivatives of the spatial cutoff have total
 integral tending to zero as the support expands. -/
-theorem tendsto_cutoff_error {k x T a b : ℝ} (hk : 0 ≤ k) (hab : a ≤ b) (hb : b < T) :
-    Tendsto (fun R : ℝ ↦ ∫ t in a..b, adjointCutoffError k x T R t) atTop (𝓝 0) := by
-  obtain ⟨C, _, hspace⟩ := exists_adjointCutoffError_bound (x := x) hk hb
+theorem tendsto_cutoff_error {P : ℝ → ℝ → ℝ} {k x T a b : ℝ}
+    (hbound : ∀ y t, ‖P y t‖ ≤ 1) (hk : 0 ≤ k) (hab : a ≤ b) (hb : b < T) :
+    Tendsto (fun R : ℝ ↦ ∫ t in a..b, adjointCutoffError P k x T R t) atTop (𝓝 0) := by
+  obtain ⟨C, _, hspace⟩ := exists_adjointCutoffError_bound (x := x) hbound hk hb
   have hl := (tendsto_inv_atTop_zero : Tendsto (fun R : ℝ ↦ R⁻¹) atTop (𝓝 0)).const_mul
     (C * |b - a|)
   rw [mul_zero] at hl
   apply tendsto_zero_iff_norm_tendsto_zero.mpr
   refine tendsto_const_nhds.squeeze' hl (Eventually.of_forall fun _ ↦ norm_nonneg _) ?_
   filter_upwards [eventually_ge_atTop (1 : ℝ)] with R hR
-  have hbound : ∀ t ∈ uIoc a b, ‖adjointCutoffError k x T R t‖ ≤ C * R⁻¹ := by
+  have hintervalBound : ∀ t ∈ uIoc a b, ‖adjointCutoffError P k x T R t‖ ≤ C * R⁻¹ := by
     rw [uIoc_of_le hab]
     exact fun t ht ↦ hspace R hR t ht.2
-  exact (intervalIntegral.norm_integral_le_of_norm_le_const hbound).trans_eq (by ring)
+  exact (intervalIntegral.norm_integral_le_of_norm_le_const hintervalBound).trans_eq (by ring)
 
 end AmericanPut.Stochastic

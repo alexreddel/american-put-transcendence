@@ -192,6 +192,41 @@ theorem heatPremiumDifference_polynomial_relation {p : Parameters} {b : ℝ → 
     exact ht)
 
 open AmericanPut.Formal in
+/-- Taking asymptotic series of the jets converts an eventual differential
+relation into a formal one. -/
+theorem regular_zerothSector_relation_of_jet_asymptotics
+    {f : ℝ → ℝ} {m : ℕ} {Q : MvPolynomial (Fin m) (Polynomial ℂ)} (hQ : Q ≠ 0)
+    (heq : ∀ᶠ t : ℝ in atTop, Q.eval₂ (Polynomial.evalRingHom (t : ℂ))
+      (fun i ↦ Complex.ofReal (iteratedDeriv i.val f t)) = 0)
+    {y : PowerSeries ℂ} (hseries : ∀ j : ℕ, HasAsymptoticSeries
+      (fun h : ℝ ↦ Complex.ofReal (iteratedDeriv j f (h ^ 2)⁻¹))
+      ((rawSectorDeriv 0)^[j] y)) :
+    ∃ R : MvPolynomial (Fin m) (Polynomial ℂ), R ≠ 0 ∧
+      (∀ e, Polynomial.X ^ 4 ∣ R.coeff e) ∧
+      R.eval₂ Polynomial.coeToPowerSeries.ringHom (fun i ↦ (rawSectorDeriv 0)^[i.val] y) = 0 := by
+  let q := (timeAsCoefficients (Fin m)).symm Q
+  have hq : q ≠ 0 := by
+    simpa only [q, map_zero] using (timeAsCoefficients (Fin m)).symm.injective.ne hQ
+  let v (i : Fin m) (t : ℝ) := Complex.ofReal (iteratedDeriv i.val f t)
+  have hqeval : ∀ᶠ t : ℝ in atTop,
+      q.eval₂ (MvPolynomial.eval (fun i : Fin m ↦ v i t)) (t : ℂ) = 0 := by
+    filter_upwards [heq] with t ht
+    have hqQ : timeAsCoefficients (Fin m) q = Q := AlgEquiv.apply_symm_apply _ _
+    have hEval := eval_timeAsCoefficients q (t : ℂ) (fun i ↦ v i t)
+    rw [hqQ] at hEval
+    exact hEval.symm.trans ht
+  obtain ⟨R, hR, he⟩ := inverse_square_polynomial_relation q hq v hqeval
+  have hform : R.eval₂ Polynomial.coeToPowerSeries.ringHom (fun i ↦ (rawSectorDeriv 0)^[i.val] y) = 0 :=
+    formal_polynomial_identity_of_asymptoticSeries (f := fun i h ↦ v i (h ^ 2)⁻¹)
+      (fun i ↦ hseries i.val) R he
+  refine ⟨MvPolynomial.C ((Polynomial.X : Polynomial ℂ) ^ 4) * R, ?_, ?_, ?_⟩
+  · exact mul_ne_zero (MvPolynomial.C_ne_zero.mpr (pow_ne_zero _ Polynomial.X_ne_zero)) hR
+  · intro e
+    rw [MvPolynomial.coeff_C_mul]
+    exact dvd_mul_right _ _
+  · rw [MvPolynomial.eval₂_mul, hform, mul_zero]
+
+open AmericanPut.Formal in
 /-- Derivative asymptotics carry a price relation to an equation for the
 zeroth sector with polynomial coefficients that vanish at the cut origin. -/
 theorem regular_zerothSector_relation_of_price {p : Parameters} {b : ℝ → ℝ}
@@ -205,27 +240,8 @@ theorem regular_zerothSector_relation_of_price {p : Parameters} {b : ℝ → ℝ
     ∃ m : ℕ, ∃ Q : MvPolynomial (Fin m) (Polynomial ℂ), Q ≠ 0 ∧
       (∀ e, Polynomial.X ^ 4 ∣ Q.coeff e) ∧
       Q.eval₂ Polynomial.coeToPowerSeries.ringHom (fun i ↦ (rawSectorDeriv 0)^[i.val] y) = 0 := by
-  obtain ⟨m, Q, hQ, hlarge⟩ := heatPremiumDifference_polynomial_relation hb hA hX hP hEq
-  let q := (timeAsCoefficients (Fin m)).symm Q
-  have hq : q ≠ 0 := by
-    simpa only [q, map_zero] using (timeAsCoefficients (Fin m)).symm.injective.ne hQ
-  let v (i : Fin m) (t : ℝ) := Complex.ofReal (iteratedDeriv i.val (fun u ↦ heatPremiumDifference p b u X) t)
-  have hqeval : ∀ᶠ t : ℝ in atTop,
-      q.eval₂ (MvPolynomial.eval (fun i : Fin m ↦ v i t)) (t : ℂ) = 0 := by
-    filter_upwards [hlarge] with t ht
-    have hqQ : timeAsCoefficients (Fin m) q = Q := AlgEquiv.apply_symm_apply _ _
-    have hEval := eval_timeAsCoefficients q (t : ℂ) (fun i ↦ v i t)
-    rw [hqQ] at hEval
-    exact hEval.symm.trans ht
-  obtain ⟨R, hR, he⟩ := inverse_square_polynomial_relation q hq v hqeval
-  have hform : R.eval₂ Polynomial.coeToPowerSeries.ringHom (fun i ↦ (rawSectorDeriv 0)^[i.val] y) = 0 :=
-    formal_polynomial_identity_of_asymptoticSeries (f := fun i h ↦ v i (h ^ 2)⁻¹)
-      (fun i ↦ hseries i.val) R he
-  refine ⟨m, MvPolynomial.C ((Polynomial.X : Polynomial ℂ) ^ 4) * R, ?_, ?_, ?_⟩
-  · exact mul_ne_zero (MvPolynomial.C_ne_zero.mpr (pow_ne_zero _ Polynomial.X_ne_zero)) hR
-  · intro e
-    rw [MvPolynomial.coeff_C_mul]
-    exact dvd_mul_right _ _
-  · rw [MvPolynomial.eval₂_mul, hform, mul_zero]
+  obtain ⟨m, Q, hQ, hrel⟩ := heatPremiumDifference_polynomial_relation hb hA hX hP hEq
+  obtain ⟨R, hR, hdiv, hformal⟩ := regular_zerothSector_relation_of_jet_asymptotics hQ hrel hseries
+  exact ⟨m, R, hR, hdiv, hformal⟩
 
 end AmericanPut.Analysis
