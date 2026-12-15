@@ -28,9 +28,19 @@ We formalised both theorems in Lean 4. We used AI tools extensively to assist wi
 
 ## What the theorems imply
 
-The European put has a formula built from elementary functions and the standard normal CDF $\Phi$. Each of these building blocks is differentially algebraic. For example, $\Phi''(x)+x\Phi'(x)=0$. Finite arithmetic and composition of univariate differentially algebraic functions preserve differential algebraicity where the expressions are defined. [Closure under arithmetic and composition, Propositions 3.6 and 3.8](https://arxiv.org/html/2301.02512v3#S3.SS2)
+For $S>0$ and $t>0$, the Black–Scholes formula for the European put without dividends is
 
-So even a formula built from other differentially algebraic functions can't give the American put price on any open interval of continuation maturities at fixed $S$, or the boundary on any open interval of positive maturities. In the exercise region $0\le S\le b(t)$, you just get the payoff $V(S,t)=K-S$. [Exercise-region price](AmericanPut/Analysis/PriceAnalyticity.lean#L45)
+```math
+\begin{aligned}
+E(S,t) &= K e^{-rt}\Phi(-d_2)-S\Phi(-d_1),\\
+d_1 &= \frac{\log(S/K)+(r+\sigma^2/2)t}{\sigma\sqrt{t}},
+\qquad d_2=d_1-\sigma\sqrt{t}.
+\end{aligned}
+```
+
+The formula uses elementary functions and the standard normal CDF $\Phi$, which satisfies $\Phi''(x)+x\Phi'(x)=0$. These functions are differentially algebraic. Finite arithmetic and composition of univariate differentially algebraic functions preserve that property wherever the expressions are defined. [Closure under arithmetic and composition, Propositions 3.6 and 3.8](https://arxiv.org/html/2301.02512v3#S3.SS2)
+
+Theorem 1 rules out any such finite formula for the American put price at fixed $S$ on any open interval of continuation maturities. Theorem 2 gives the same obstruction for the exercise boundary on any open interval of positive maturities. In the exercise region $0\le S\le b(t)$, you just get the payoff $V(S,t)=K-S$. [Exercise-region price](AmericanPut/Analysis/PriceAnalyticity.lean#L45)
 
 ## Mathematical setup and hypotheses
 
