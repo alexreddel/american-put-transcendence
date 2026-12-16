@@ -1,0 +1,820 @@
+% AI draft prepared by ChatGPT.
+% Self-contained source. Compile twice with pdfLaTeX.
+\documentclass[11pt,a4paper,reqno]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[australian]{babel}
+\usepackage{amssymb,mathtools,microtype}
+\usepackage[a4paper,textwidth=160mm,textheight=246mm,centering,
+            headheight=14pt,headsep=14pt,footskip=26pt]{geometry}
+\usepackage{etoolbox,xcolor}
+\definecolor{ink}{RGB}{23,61,91}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=ink,
+  pdfauthor={ChatGPT (OpenAI)},
+  pdftitle={Differential transcendence of the American put price and its exercise boundary},
+  pdfsubject={AI draft prepared by ChatGPT. Exposition of the Lean formalisation.}]{hyperref}
+
+\newtheorem*{mainthm}{Theorem}
+\newtheorem*{lemma}{Lemma}
+\newcommand{\R}{\mathbb R}
+\newcommand{\C}{\mathbb C}
+\newcommand{\Q}{\mathbb Q}
+\newcommand{\E}{\mathbb E}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\ii}{\mathrm i}
+\newcommand{\dd}{\,\mathrm d}
+\newcommand{\FL}{\mathcal T}
+\newcommand{\Lap}{\mathcal L}
+\newcommand{\ord}{\operatorname{ord}}
+\newcommand{\repo}{https://github.com/alexreddel/american-put-transcendence}
+\newcommand{\rev}{c022d7e6d5cea1fce31f77eaa39bc1107b88c7c1}
+\newcommand{\lean}[2]{\href{\repo/blob/\rev/AmericanPut/#1.lean}{#2}}
+\newcommand{\src}[3]{\href{\repo/blob/\rev/AmericanPut/#1.lean\#L#2}{#3}}
+\newcommand{\martin}[2]{\href{https://github.com/robertmartin8/AmericanPutConvexity/blob/daec97136671295c617679729b30ccf99d7cb240/docs/#1.md}{#2}}
+\newcommand{\doi}[2]{\href{https://doi.org/#1}{#2}}
+\newcommand{\F}{\mathbb F}
+\newcommand{\sgap}{V_{\infty}}
+\renewcommand{\Re}{\operatorname{Re}}
+\setlength{\emergencystretch}{1em}
+\clubpenalty=10000
+\widowpenalty=10000
+\raggedbottom
+
+% Flush-left paragraphs with a half-line space between them.
+\setlength{\normalparindent}{0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\patchcmd{\abstract}{\leftmargin3pc}{\leftmargin0pt}{}{}
+
+\title[Differential transcendence of the American put]{Differential transcendence of the American put\\
+price and its exercise boundary}
+\dedicatory{\normalfont\small\itshape Draft prepared by ChatGPT}
+\date{16 December 2026}
+
+\AtBeginDocument{\setlength\abovedisplayskip{6pt plus 2pt minus 1pt}
+\setlength\belowdisplayskip{6pt plus 2pt minus 1pt}
+\setlength\abovedisplayshortskip{3pt plus 1pt}
+\setlength\belowdisplayshortskip{4pt plus 1pt}}
+\begin{document}
+\begin{abstract}
+In the Black--Scholes model with positive interest rate and nonnegative
+dividend yield, the price of an American put at fixed spot satisfies no
+nonzero polynomial ordinary differential equation in time to expiry on
+any open interval of continuation. The exercise boundary has the same
+property on every open interval of positive maturities. This rules out
+finite formulae built from elementary functions and the normal distribution
+function. We explain the Lean proof, which extracts square roots of
+primes from successive jumps of a Laplace transform.
+\end{abstract}
+\maketitle
+\vspace{-1.3\baselineskip}
+
+\section{Introduction}\label{intro}
+After deriving their European put formula, Black and Scholes
+\cite[p.~647]{BS} reported in 1973 that no formula was known for the
+American put. Merton \cite[p.~173]{Merton} went further, asserting that
+the finite-maturity problem had no closed-form solution. Neither paper
+specified a class of admissible formulae. We consider a class broad
+enough to include the European formula and all finite compositions of
+its ingredients.
+
+Fix a strike \(K>0\), interest rate \(r>0\), volatility \(\sigma>0\) and
+continuous dividend yield \(q\ge0\), all constant. With spot \(S\ge0\)
+and time to expiry \(t\ge0\), write
+\[
+ S_s=S\exp\bigl((r-q-\tfrac12\sigma^2)s+\sigma W_s\bigr),\qquad
+ V(S,t)=\sup_{0\le\theta\le t}\E[e^{-r\theta}(K-S_\theta)^+] .
+\]
+Here \(W\) is a standard Brownian motion under the pricing measure, with
+continuous paths, and \(\theta\) ranges over stopping times for its natural
+filtration. Set \(b(t)=\sup\{s\in[0,K]:V(s,t)=K-s\}\).
+For \(t>0\), immediate exercise is optimal exactly when \(S\le b(t)\).
+There \(V(S,t)=K-S\), so a restriction to continuation is essential.
+
+A smooth function \(f\) on an open set \(J\subseteq\R\) is
+\emph{differentially algebraic} over \(\C(t)\) if, for some \(m\ge0\)
+and nonzero \(P\in\C[T,X_0,\ldots,X_m]\),
+\begin{equation}\label{ode}
+ P\bigl(t,f(t),f'(t),\ldots,f^{(m)}(t)\bigr)=0\qquad(t\in J).
+\end{equation}
+Clearing denominators accounts for the use of polynomials.
+If no such relation holds, \(f\) is \emph{differentially transcendental}.
+
+\begin{mainthm}
+For each \(S>0\), the function \(t\mapsto V(S,t)\) is differentially
+transcendental over \(\C(t)\) on every nonempty open subset of
+\(I_S=\{t>0:S>b(t)\}\). The boundary \(b\) is differentially
+transcendental over \(\C(t)\) on every nonempty open subset of \((0,\infty)\).
+\end{mainthm}
+
+\subsection*{What this rules out}
+For \(S,t>0\) the European put value is
+\[
+ E(S,t)=Ke^{-rt}\Phi(-d_2)-Se^{-qt}\Phi(-d_1),\qquad
+ d_{1,2}=\frac{\log(S/K)+(r-q\pm\sigma^2/2)t}{\sigma\sqrt t}.
+\]
+The upper sign gives \(d_1\). Algebraic functions satisfy \eqref{ode} with
+\(m=0\). Exponentials and logarithms satisfy \(y'=cy\) for \(y=e^{ct}\)
+and \(ty'=1\) for \(y=\log t\). The standard normal distribution function
+satisfies \(\Phi''(x)+x\Phi'(x)=0\). Differentially algebraic analytic
+functions are closed locally under field operations and composition on
+compatible branches \cite[\S3.2]{DA}. Thus no finite expression using
+these operations, arbitrary constants, elementary functions and \(\Phi\)
+gives the American price in continuation or the boundary on any such
+interval. One may even allow primitives, since substituting \(F'\) for
+\(f\) in \eqref{ode} gives an equation for any primitive \(F\) of \(f\).
+
+\newpage
+\section{The search for a formula}\label{literature}
+
+\subsection*{An application to implied volatility}
+Take \(S=K=100\), \(r=5\%\), \(\sigma=20\%\) and \(q=0\), with time in years.
+The European price is
+\[
+ E(100,t)=100e^{-0.05t}\Phi(-0.15\sqrt t)-100\Phi(-0.35\sqrt t).
+\]
+Since \(b(t)<K\) for \(t>0\), this spot is always in continuation.
+Consider maturities between three and six months. No finite weighted
+sum of European put prices with fixed strikes and weights and a common
+varying expiry can equal \(V(100,t)\) throughout this interval. The premium \(V-E\) must itself
+be differentially transcendental there, since adding \(E\) recovers \(V\).
+
+Each quote in this interval can nevertheless be matched by changing the
+volatility in the European formula. Write \(E_\nu\) and \(d_1(\nu)\) for
+the corresponding quantities with volatility \(\nu>0\). As \(\nu\) increases
+from zero to infinity, \(E_\nu(100,t)\) increases from \(0\) to
+\(100e^{-0.05t}\), with derivative \(100\sqrt t\,\Phi'(d_1(\nu))>0\).
+For \(1/4<t<1/2\), the perpetual bound in \S\ref{heatsec}, with
+\(\beta=5/2\) and \(B=500/7\), gives
+\(0<V(100,t)\le V_\infty(100)<200/7<100e^{-0.05t}\).
+Thus \(E_{\widehat\sigma(t)}(100,t)=V(100,t)\) defines a unique positive
+analytic function by the implicit function theorem. This European
+implied volatility is differentially transcendental on every open
+subinterval. Otherwise substitution would give a forbidden formula for
+\(V\). The theorem places no positive lower bound on approximation error.
+
+\subsection*{The early exercise premium}
+Samuelson and McKean \cite{SM} studied the optimal time to exercise a
+warrant. For the American put, Brennan and Schwartz \cite{Brennan}
+developed a numerical solution of the free boundary problem.
+Kim \cite[(12)--(13)]{Kim}, Jacka \cite{Jacka} and Carr, Jarrow and
+Myneni \cite[Theorem~1.1]{CJM} derived early exercise premium formulae.
+With dividends, Kim's representation reads
+\begin{equation}\label{premium}
+ V(S,t)=E(S,t)+\int_0^t e^{-rs}
+ \E\!\left[(rK-qS_s)\ind_{\{S_s\leq b(t-s)\}}\right]\dd s .
+\end{equation}
+Exercising releases the strike, earning \(rK\) per unit time, while
+surrendering the share costs dividends of \(qS_s\) per unit time.
+The premium accumulates this discounted net benefit over states in the
+exercise region.
+
+At \(S=b(t)\) the left side is \(K-b(t)\). The resulting equation still
+involves the unknown values \(b(t-s)\) at every shorter maturity.
+Carr, Jarrow and Myneni \cite[p.~92]{CJM} reported no known analytic
+solution. For \(q=0\), Peskir \cite[Theorem~3.1]{Peskir} proved uniqueness
+among continuous monotone boundaries with the prescribed endpoint and
+interior bounds. Uniqueness leaves open how to express the solution.
+
+Zhu \cite[pp.~233, 236]{Zhu} proposed a Taylor series in an auxiliary
+parameter, leaving a convergence condition conjectural. Even a convergent
+infinite series need not have a differentially algebraic sum.
+Chung, Johnson and Polimenis \cite[p.~8]{CJP} explicitly called the
+search for an exact price formula an open problem in 2011. Phelan,
+Marazzina and Germano \cite[p.~899]{PMG} still reported no known
+finite-expiry closed form in 2020.
+
+\subsection*{The precise conjecture}
+Hedenmalm \cite[preprint, \S3]{Hed} proposed continuing a Laplace
+transform to recover the boundary. In 2026, for \(q=0\), Yan
+\cite[\S8.4, Conjecture~8.11, p.~32]{YanA} explicitly conjectured that
+\(b\) is differentially transcendental over \(\C(t)\). Each finite
+truncation of the expiry expansion in \cite[Corollary~8.5]{YanA} can
+be matched by a differentially algebraic function. The proof below
+uses all orders at long maturities. It also settles the boundary
+assertion of Yan's Conjecture~8.2 for \(q=0,\ 2r=\sigma^2\)
+\cite[pp.~3, 15]{YanB}.
+
+The price requires a separate argument, since integration in \eqref{premium}
+could remove the obstruction. Martin's December 2026 notes
+\cite{MartinB,MartinP} give proofs of both results for \(q\ge0\).
+For primes \(p\equiv3\bmod4\), he removes a spot-dependent phase using
+squared moduli of Fourier coefficients at \(p,p+1,p+2\). We use a sine
+multiplier and its derivative at \((p+1)/4\) and \(p+1\).
+
+\newpage
+\section{From optimal stopping to the heat equation}\label{heatsec}
+
+\subsection*{Proof strategy}
+Analyticity carries any proposed equation to large maturities. We then
+study how the price and boundary approach their perpetual limits.
+The Laplace transform of the rescaled boundary gap has a jump across
+a cut. Iterating the jump produces coefficients from which one can
+recover \(\sqrt p\) for every prime \(p\). An algebraic differential
+equation would confine these coefficients to a single finitely generated
+field over \(\Q\). Its algebraic part is a number field, so this is impossible.
+For the price an extra sine factor can vanish, so one also needs the next
+coefficient in each expansion.
+
+\subsection*{The perpetual limit}
+Put \(a=\sigma^2/2\), \(\mu=r-q-a\) and let \(\beta>0\) solve
+\(a\beta^2-\mu\beta-r=0\). Write
+\[
+ B=\frac{K\beta}{1+\beta},\qquad P_\infty(S)=(K-B)(S/B)^{-\beta},\qquad
+ \sgap(S)=\begin{cases}K-S,&S\le B,\\P_\infty(S),&S>B.\end{cases}
+\]
+The strictly convex power \(P_\infty\) is tangent to \(K-S\) at \(B\)
+and dominates the payoff. For \(S>0\), \(e^{-rs}P_\infty(S_s)\) is an
+exponential martingale. Optional sampling gives \(V\le P_\infty\), hence
+contact at \(B\). Convexity of \(V\) in \(S\) and contact at zero give
+contact throughout \([0,B]\). For \(S>B\), stopping at the first hit of
+\(B\) or at expiry gives \(0\le P_\infty(S)-V(S,t)\le Ke^{-rt}\),
+since on paths that do not hit, \(P_\infty(S_t)\le K\). Thus
+\(V(S,t)\uparrow\sgap(S)\) and \(b(t)\downarrow B\) by strict domination
+above \(B\). Hence \(I_S\) is empty for \(S\le B\) and an open ray for \(S>B\).
+
+\subsection*{Inputs from the formalisation}
+We use the following results proved in the \href{\repo/tree/\rev}{Lean source}.
+On an exercise grid of mesh \(\delta\), backward induction expresses the
+premium as a sum of discounted one-step gains. The gain at a grid date is the positive part of
+the payoff less the conditional discounted value of waiting one step.
+Before discounting to time zero, the gain divided by \(\delta\) is bounded by \(rK\) and tends
+to \(rK-qS_s\) inside exercise and zero inside continuation. The stock
+law at \(s>0\) has no atom at the threshold for \(S>0\).
+Dominated convergence gives \eqref{premium}.
+
+The boundary is continuous and nonincreasing for \(t>0\), with
+\(0<b(t)<K\) and \(qb(t)<rK\). Its right limit at zero is \(K\) for \(q\le r\)
+and \(rK/q\) otherwise, whereas \(b(0)=K\) by definition.
+The formalisation obtains Lipschitz bounds away from expiry and solves
+a heat equation for the time derivative in coordinates moving with the
+boundary. This gives uniform local holomorphic extensions of the scaled
+log boundary on each positive time tail. In particular, \(b\) is real
+analytic on \((0,\infty)\), and the premium gives real analyticity of
+\(V(S,\cdot)\) on \(I_S\). The identity theorem now extends
+\eqref{ode} to all sufficiently large \(t\) in either case.
+
+\subsection*{Normalisation}
+Set \(C=rK-qB=a\beta K>0\) and introduce
+\[
+ \kappa=r+\frac{\mu^2}{4a},\qquad \ell=\sqrt{a/\kappa},\qquad
+ \rho=-\frac{\mu\ell}{2a},\qquad \tau=\kappa t,\qquad x=\ell^{-1}\log(S/B).
+\]
+Define \(u(0)=u(0+)\) and, for \(t>0\),
+\[
+ u(\tau)=\ell^{-1}\log\frac{b(t)}B,\quad g(\tau)=e^\tau u(\tau),\quad
+ H(x,\tau)=\frac{\kappa}{C}e^{\tau-\rho x}\bigl(\sgap(S)-V(S,t)\bigr).
+\]
+Closure under composition and products carries an equation for \(b\)
+to one for \(g\). At fixed \(S>B\), an equation for \(V\) similarly gives one for
+\(H(d,\cdot)\), where \(d=\ell^{-1}\log(S/B)>0\).
+
+The pricing operator \(aS^2\partial_{SS}+(r-q)S\partial_S-r\) sends
+\(K-S\) to \(qS-rK\). The two exercise sources cancel below \(B\) and
+both vanish above \(b(t)\). The change of variables removes drift and
+discounting. Subtracting the two Gaussian integral formulae yields,
+in the mild sense of convolution with the heat kernel,
+\begin{equation}\label{heat}
+ H_\tau-H_{xx}=-e^\tau w(x)\ind_{\{0<x\le u(\tau)\}},\qquad
+ w(x)=e^{-\rho x}\frac{rK-qB e^{\ell x}}{C}.
+\end{equation}
+Here \(H\ge0\), \(H=0\) for \(x\le0\), and \(w\) is nonnegative on the
+strip with \(w(0)=1\).
+
+\newpage
+\section{The Laplace transform and its first cut}\label{cutsec}
+
+Let \(h_0(x)=H(x,0)\), taking \(V(S,0)=(K-S)^+\). Beyond the strike,
+\(h_0\) is a positive multiple of \(e^{-x}\) since \(\rho+\beta\ell=1\).
+The heat kernel has mass one, so \(H\ge0\) in \eqref{heat} gives
+\[
+ \int_0^\infty e^\tau\!\int_0^{u(\tau)}w(y)\dd y\dd\tau
+ \le \int_0^\infty h_0(y)\dd y <\infty .
+\]
+The inner integral is \(u+O(u^2)\) as \(u\to0\), so \(g\) is integrable.
+Integrating \(e^s u(s)\) over \([\tau-1,\tau]\) and using monotonicity
+gives \(u(\tau)=O(e^{-\tau})\).
+
+Write \(\Lap f(s)=\int_0^\infty e^{-s\tau}f(\tau)\dd\tau\) and
+\(G(z)=\Lap g(z^2)\), initially for real \(z>1\).
+The transformed heat kernel at \(z^2\) is \(e^{-z|x-y|}/(2z)\).
+At \(x=0\), the vanishing of \(H\) gives the analogue of Hedenmalm's
+identity \cite[preprint, (2.9)]{Hed},
+\begin{equation}\label{bal}
+ I(z):=\int_0^\infty e^{-zy}h_0(y)\dd y
+ =\int_0^\infty e^{(1-z^2)\tau}
+     \int_0^{u(\tau)} e^{-zy}w(y)\dd y\dd\tau .
+\end{equation}
+Isolating the linear term gives
+\begin{equation}\label{continue}
+ G(z)=I(z)+\int_0^\infty e^{(1-z^2)\tau}
+       \int_0^{u(\tau)}\bigl(1-e^{-zy}w(y)\bigr)\dd y\dd\tau .
+\end{equation}
+The inner integral is \(O(u^2)\) locally uniformly in \(z\). The remainder
+is holomorphic for \(\Re(z^2)>-1\), and \(I\) for \(\Re z>-1\).
+In particular \(G\) extends through zero. Across \(s=-\lambda\) the
+principal square root has lower and upper limits \(-\ii\sqrt\lambda\)
+and \(\ii\sqrt\lambda\). Thus the normalised jump of \(\Lap g\) is
+\begin{equation}\label{Y}
+ Y(\lambda)=\frac{G(-\ii\sqrt\lambda)-G(\ii\sqrt\lambda)}{2\pi\ii}
+     =-\frac{G'(0)}{\pi}\sqrt\lambda+O(\lambda^{3/2})
+        \quad(0<\lambda<1,\ \lambda\downarrow0).
+\end{equation}
+
+\subsection*{Why the leading term survives}
+Differentiating \eqref{continue} at zero and using preservation of the
+first moment by the heat kernel gives
+\[
+ -G'(0)=\int_0^\infty yh_0(y)\dd y-
+ \int_0^\infty e^\tau\!\int_0^{u(\tau)}yw(y)\dd y\dd\tau
+ =\lim_{T\to\infty}\int_0^\infty yH(y,T)\dd y .
+\]
+Set \(U=u(0)\). The weight \((y-U)^+\) vanishes on the source strip and
+its second distributional derivative is the unit mass at \(U\).
+Testing \eqref{heat} against this weight by smooth approximation gives
+\[
+ \int_0^\infty (y-U)^+H(y,T)\dd y
+ =\int_0^\infty (y-U)^+h_0(y)\dd y+\int_0^T H(U,s)\dd s .
+\]
+The first term is strictly positive by the initial tail. This lower
+bound on the first moment proves \(-G'(0)>0\).
+
+\subsection*{The price multiplier}
+Write \(L_z(v)=\sinh(zv)/z\), \(L_0(v)=v\).
+Subtracting \(e^{-zd}\) times the transformed equation at \(0\) from
+that at \(d\) replaces the kernel by
+\[
+ D_z(d,y)=\tfrac12\int_{|d-y|}^{d+y}e^{-zv}\dd v
+ =e^{-zy}L_z(d)-\ind_{\{y<d\}}L_z(d-y).
+\]
+The first term cancels by \eqref{bal}, leaving
+\[
+ \Lap[H(d,\cdot)](z^2)=-\int_0^d L_z(d-y)h_0(y)\dd y
+ +\int_0^\infty e^{(1-z^2)\tau}
+ \int_0^{\min(d,u(\tau))} L_z(d-y)w(y)\dd y\dd\tau .
+\]
+For large \(\tau\), \(u(\tau)<d\), so the inner integral is \(L_z(d)u+O(u^2)\).
+The initial term and remainder are even in \(z\). Hence
+\(\Lap[H(d,\cdot)](z^2)=L_z(d)G(z)+R_d(z^2)\) with \(R_d\)
+holomorphic for \(\Re s>-1\). The normalised price jump is
+\begin{equation}\label{mult}
+ M_d(\lambda)Y(\lambda),\qquad
+ M_d(\lambda)=\frac{\sin(d\sqrt\lambda)}{\sqrt\lambda},\qquad M_d(0)=d .
+\end{equation}
+The entire function \(M_d\) has zeros \((k\pi/d)^2\), \(k\ge1\), which can be integers.
+
+\newpage
+\section{Inversion and successive jumps}\label{jumpsec}
+
+\subsection*{Local inversion}
+Take \(f=g\) or \(H(d,\cdot)\), with \(M=1\) or \(M=M_d\), respectively.
+Put \(Z=MY\). For \(0<L<1\) and every integer \(j\ge0\),
+\begin{equation}\label{inversion}
+ f^{(j)}(\tau)=\int_0^L e^{-\lambda\tau}(-\lambda)^j Z(\lambda)\dd\lambda
+               +O(e^{-\eta\tau})\qquad(\tau\to\infty)
+\end{equation}
+for some \(\eta>0\). We sketch the estimates used in the formalisation.
+On the slit strip \(-L\le\Re s\le2\), \(z=\sqrt s\) has \(\Re z\ge0\).
+In \eqref{continue}, \(|1-e^{-zy}w(y)|\le C_1(1+|z|)y\) for \(0\le y\le U\). For the price use \(|D_z(d,y)|\le\min(d,y)\).
+Since \(\int_0^\infty e^{(1+L)\tau}u(\tau)^2\dd\tau<\infty\), both
+transforms have at most polynomial growth, including their two traces.
+
+Average \(f(\tau+\delta v)\) against a smooth compactly supported signed
+kernel of mass one with moments \(1,\ldots,N\) zero. Such a kernel can be
+built from a smooth bump. At step \(k\), replace the current kernel
+\(\psi(v)\) by \((2^{k+1}\psi(2v)-\psi(v))/(2^k-1)\) to cancel the
+\(k\)th moment while retaining all earlier cancellations.
+The smoothing multiplier decays rapidly on vertical lines. Differentiating the smoothed inversion
+integral and moving the line from \(2\) to \(-L\) gives the smoothed
+cut integral and a remainder \(O(e^{-L\tau}\delta^{-A})\), with \(A\)
+independent of \(N\). Taylor's theorem and the bounds
+\(f^{(k)}(\tau)=O_k(e^\tau)\) proved for large \(\tau\) bound the cost
+of removing both smoothings by \(O(e^\tau\delta^{N+1})\).
+Take \(\delta=e^{-\alpha\tau}\), first choosing \(\alpha>0\) small,
+then \(N\) large. This proves \eqref{inversion}.
+
+\subsection*{The jump at one}
+Write \((A*B)(x)=\int_0^x A(y)B(x-y)\dd y\).
+One more term in \eqref{continue} gives
+\begin{equation}\label{quadratic}
+ G(z)=I(z)+\frac{z-w'(0)}{2}\Lap(g^2)(1+z^2)+R_3(z).
+\end{equation}
+The cubic error makes \(R_3\) holomorphic for \(\Re(z^2)>-2\).
+In \eqref{Y} the \(w'(0)\) term cancels. Only
+\(-\sqrt\lambda\,\Lap(g^2)(1-\lambda)/(2\pi)\) can produce a jump near
+\(\lambda=1\). Thus the dividend yield drops out of the multiplier.
+
+Squaring \eqref{inversion} for \(g\) gives, for small \(\varepsilon>0\),
+\[
+ \Lap(g^2)(s)=\int_0^\varepsilon \frac{A(x)}{s+x}\dd x+R(s),
+ \qquad A=Y*Y,\qquad R\ \text{holomorphic near }0.
+\]
+Indeed the discarded terms decay exponentially. Since \(Y(x)\) is
+\(\sqrt x\) times an analytic germ, rescaling the convolution gives
+\(A(x)=x^2a(x)\) with \(a\) analytic. Subtracting \(A(-s)\) in the numerator
+leaves the singular term \(-A(-s)\log s\), continuous at zero on both sides.
+Its lower minus upper value at \(-x\) is \(2\pi\ii A(x)\). The map
+\(\lambda\mapsto1-\lambda\) reverses the sides, so
+\begin{equation}\label{firstjump}
+ Y_-(1+x)-Y_+(1+x)=\ii\sqrt{1+x}\,(Y*Y)(x)\qquad(0<x\ll1).
+\end{equation}
+
+\subsection*{Iteration}
+Use germs with holomorphic continuations into the upper and lower right
+quadrants of \(|z|<1+\varepsilon\), with continuous traces \(A_\pm\)
+agreeing on \([0,1]\). The preceding calculation gives these for \(Y\)
+after shrinking \(\varepsilon\). Indeed \(|\Im\sqrt z|<1\) there, so both
+\(I(\pm\ii\sqrt z)\) are regular, and \(\Re(1-z)>0\) away from the
+small region near \(1\) where we use the logarithmic continuation.
+Set \(\Delta A(x)=A_-(1+x)-A_+(1+x)\).
+Integrating along the segment from \(0\) to \(z\) continues a convolution.
+Splitting its traces at \(x\) and \(1\) cancels the middle interval, giving
+\begin{equation}\label{rules}
+ \Delta(A*B)=(\Delta A)*B+A*(\Delta B),\qquad
+ \Delta(mA)(x)=m(1+x)\Delta A(x)
+\end{equation}
+for \(m\) holomorphic across the ray. By \eqref{firstjump} and
+\eqref{rules}, each new germ again has the required continuations.
+For \(Y_n=\Delta^nY/n!\), the binomial coefficients cancel, yielding
+\begin{equation}\label{yn}
+ Y_0=Y,\qquad nY_n(x)=\ii\sqrt{n+x}
+      \sum_{j+k=n-1}(Y_j*Y_k)(x)\qquad(n\ge1).
+\end{equation}
+For instance, \(2Y_2=\ii\sqrt{2+x}\,(Y_0*Y_1+Y_1*Y_0)\).
+At each step the factor \(\ii\sqrt{n+x}/n\) contributes
+\(\ii/\sqrt n\) at \(x=0\). This is where the square roots enter.
+
+\newpage
+\section{Formal consequences of a differential equation}\label{formal}
+
+Let \(h=\tau^{-1/2}\), so that differentiation in \(\tau\) is represented
+by \(D=-\tfrac12 h^3\,\mathrm d/\mathrm dh\). Define the formal Laplace
+transform \(\FL\) term by term on expansions in half-integral powers at zero by
+\[
+  \FL(x^{\alpha-1})=\Gamma(\alpha)h^{2\alpha}
+     \qquad(\alpha>0,\ 2\alpha\in\mathbb N).
+\]
+The beta integral and the identity
+\(\Gamma(\alpha+1)=\alpha\Gamma(\alpha)\) imply
+\begin{equation}\label{dictionary}
+ \FL(A*B)=(\FL A)(\FL B),\qquad \FL(-xA)=D\FL A.
+\end{equation}
+By Watson's lemma applied to \eqref{inversion}, \(F_0=\FL Z\)
+is the asymptotic expansion of \(f\) as \(\tau\to\infty\).
+Indeed, each monomial \(x^{\alpha-1}\) contributes
+\(\Gamma(\alpha)\tau^{-\alpha}\) up to an exponentially small error.
+Integration of the remainder gives the estimate at each successive
+order. The same argument yields the expansion \(D^jF_0\) for \(f^{(j)}\).
+
+For example, the leading term in \eqref{Y} gives
+\[
+       g(\tau)\sim c\,\tau^{-3/2},\qquad
+       H(d,\tau)\sim d c\,\tau^{-3/2},\qquad
+       c=-\frac{\Gamma(3/2)}{\pi}G'(0)>0 .
+\]
+These leading terms are differentially algebraic. The argument below
+requires the full asymptotic expansions, which need not converge.
+
+Suppose that \(f\) is differentially algebraic. Substitution of the
+expansions into its differential equation and multiplication by a
+suitable power of \(h\) yield a nonzero \(Q\in\C[h,X_0,\ldots,X_m]\)
+satisfying
+\begin{equation}\label{base}
+ Q(h,F_0,DF_0,\ldots,D^mF_0)=0 .
+\end{equation}
+Choose \(Q\) of least total degree in \(X_0,\ldots,X_m\).
+Multiplication by \(h^3\) preserves this degree and ensures that each
+coefficient is divisible by \(h^3\).
+
+\subsection*{The Borel transform}
+Apply the formal inverse of \(\FL\) to \eqref{base}. Each coefficient
+monomial \(h^k\) corresponds to \(x^{k/2-1}/\Gamma(k/2)\), each
+\(D^jF_0\) to \((-x)^j Z\), and multiplication to convolution.
+
+The factor \(h^3\) makes the coefficient kernels vanish at zero.
+These kernels and \(Z\) have convergent expansions in half-integral
+powers. Their convolutions therefore define a convergent germ whose
+coefficients vanish by \eqref{base}. The identity theorem makes both
+continuations of this germ past \(1\) identically zero.
+
+\subsection*{Successive jumps}
+Apply \(\Delta^n/n!\) to this identity. The coefficient kernels have zero
+jump, whereas \eqref{rules} gives
+\[
+ \frac{\Delta^n}{n!}\bigl((-x)^j M(x)Y(x)\bigr)
+       = (-(n+x))^j M(n+x)Y_n(x).
+\]
+Under \(\FL\) the right-hand side becomes \((D-n)^j F_n\), where
+\(F_n=\FL(M(n+x)Y_n)\). The factorials cancel the binomial coefficients
+in the iterated product rule. Introducing an indeterminate \(v\) thus
+gives the following identity in \(\C[[h,v]]\),
+\begin{equation}\label{all}
+ Q(h,F,\partial F,\ldots,\partial^mF)=0,\qquad
+ F=\sum_{n\ge0}v^n F_n(h),\qquad \partial=D-v\frac{\partial}{\partial v}.
+\end{equation}
+Only the germs in the Borel variable require analytic continuation.
+The variable \(v\) is formal throughout.
+
+The coefficient of \(v\) in \eqref{all} is
+\[
+        \sum_{j=0}^m A_j(D-1)^j F_1=0,\qquad
+        A_j=\frac{\partial Q}{\partial X_j}
+                    (h,F_0,DF_0,\ldots,D^mF_0).
+\]
+Thus \(F_1\) satisfies a linear differential equation regardless of the
+degree of \(Q\). For \(n>1\), the analogous equation for \(F_n\)
+has an inhomogeneous term determined by \(F_0,\ldots,F_{n-1}\).
+
+\newpage
+\begin{lemma}[Field of coefficients]
+There exists a subfield \(\F\subset\C\), finitely generated over \(\Q\),
+which contains every coefficient of \(F_n\) for every \(n\geq0\).
+\end{lemma}
+
+\begin{proof}
+By minimality of \(Q\) in characteristic zero, at least one \(A_j\)
+is nonzero. Let \(\mathcal D_n=\sum_j A_j(D-n)^j\).
+For \(n>0\), comparison of coefficients of \(v^n\) in \eqref{all} gives
+\[
+                 \mathcal D_nF_n=R_n(F_0,\ldots,F_{n-1}),
+\]
+where \(R_n\) is a differential polynomial. Indeed, a monomial
+contributing \(F_n\) or one of its derivatives must have index zero
+in every other factor.
+
+Let \([h^k]\) denote coefficient extraction and set
+\(r_0=\min_j\ord_h A_j\). Since \(D\) raises the degree of each
+nonconstant monomial by two, the coefficient of \([h^k]F_n\) in
+\([h^{k+r_0}]\mathcal D_nF_n\) is
+\[
+                 P_*(n)=\sum_j ([h^{r_0}]A_j)(-n)^j .
+\]
+All remaining terms involve only earlier coefficients of \(F_n\).
+By the choice of \(r_0\), the polynomial \(P_*\) is nonzero.
+Outside its finite set of roots the recursion determines
+each coefficient of \(F_n\) by field operations from the coefficients
+of \(Q,F_0,\ldots,F_{n-1}\).
+
+For each exceptional index and for \(n=0\), write
+\(\mathcal D_n=\sum_j C_j(h)(h\,\mathrm d/\mathrm dh)^j\).
+If \(J=\max\{j:A_j\ne0\}\) then \(C_J=(-h^2/2)^J A_J\ne0\), so
+\(s=s_n=\min_j\ord_h C_j\) is finite. The coefficient of \(h^{k+s}\)
+in \(\mathcal D_n h^k\) is \(P_n^*(k)=\sum_j([h^s]C_j)k^j\).
+This polynomial is not identically zero.
+
+For \(n=0\), let \(T_k\) be the truncation of \(F_0\) to degrees below
+\(k\). Taylor expansion of \eqref{base} gives
+\[
+ Q(h,T_k,DT_k,\ldots,D^mT_k)
+             =-\mathcal D_0(F_0-T_k)+O(h^{2k}).
+\]
+For \(k>s\), comparison at degree \(k+s\) determines \([h^k]F_0\)
+whenever \(P_0^*(k)\ne0\).
+
+Adjoin to \(\Q\) the coefficients of \(Q\) and of the finitely many
+\(P_n^*\). For each such \(n\), choose \(N_n>s\) larger than every
+nonnegative integral root of \(P_n^*\) and adjoin \([h^k]F_n\)
+for \(0\le k<N_n\). These finitely many constants suffice by induction
+on \(n\) and, for each \(n\), on \(k\).
+\end{proof}
+
+\section{The arithmetic of the boundary}\label{arithmetic}
+
+Consider the transforms of the \(Y_n\) before multiplication by \(M\).
+Write
+\[
+ \FL Y_n=h^{3(n+1)}\bigl(L_n+B_n h^2+O(h^4)\bigr),\qquad
+ L_0=c>0 .
+\]
+The exponent \(3(n+1)\) follows by induction from \eqref{yn} and
+\eqref{dictionary}. Convolution corresponds to multiplication of
+formal series, and the leading factor in \eqref{yn} is \(\ii/\sqrt n\).
+Consequently
+\[
+ L_n=\frac{\ii}{\sqrt n}\sum_{j+k=n-1}L_jL_k
+          =\ii^n c^{n+1}a_n,\qquad
+ \boxed{\displaystyle a_0=1,\qquad
+     \sqrt n\,a_n=\sum_{j+k=n-1}a_ja_k\quad(n\ge1).}
+\]
+In particular, \(a_1=1\), \(a_2=\sqrt2\) and
+\(a_3=(1+2\sqrt2)/\sqrt3\). Positivity of every \(a_n\) follows by
+induction.
+
+Enlarge \(\F\) by adjoining \(\ii,c,B_0\) and, for the price, \(d\).
+Then \(\F\cap\overline{\Q}\) is a number field. Indeed, for a finite
+transcendence basis \(\mathbf t\) of \(\F/\Q\), any number field in
+\(\F\) retains its degree upon adjoining \(\mathbf t\).
+These degrees are bounded by \([\F:\Q(\mathbf t)]\), so a subfield
+of maximal degree contains every element of \(\F\) algebraic over \(\Q\).
+A number field
+has only finitely many quadratic subfields, as follows by passage to
+its Galois closure.
+
+For the boundary, \(M=1\). Hence every \(L_n\) and every \(a_n\)
+lies in \(\F\). Division by \(a_p>0\) in the recurrence gives
+\(\sqrt p\in\F\) for every prime \(p\). The fields \(\Q(\sqrt p)\)
+are pairwise distinct, contradicting the preceding finiteness assertion.
+
+\newpage
+\section{Differential transcendence of the price}\label{pricesec}
+
+Fix \(S>B\) and suppose that \(V(S,\cdot)\) satisfies an algebraic
+differential equation on a nonempty open interval in \(I_S\). Apply
+the preceding argument with \(M=M_d\). By the lemma, the coefficients
+of \(1\) and \(h^2\) in \(h^{-3(n+1)}F_n\) belong to \(\F\).
+They are given by
+\begin{equation}\label{two}
+ P_n=M(n)L_n,\qquad
+ Q_n=M(n)B_n+\frac{3(n+1)}{2}M'(n)L_n .
+\end{equation}
+The factor \(3(n+1)/2\) is the ratio
+\(\Gamma(\alpha+1)/\Gamma(\alpha)\) at \(\alpha=3(n+1)/2\).
+Expanding \(\sqrt{n+x}=\sqrt n(1+x/(2n)+O(x^2))\) in \eqref{yn} gives
+\[
+ B_n=\frac{\ii}{\sqrt n}\sum_{j+k=n-1}
+ \left(B_jL_k+L_jB_k+\frac{3(n+1)}{4n}L_jL_k\right)\qquad(n\ge1).
+\]
+Thus \(L_n,B_n\in\F(\sqrt1,\ldots,\sqrt n)\) by induction.
+The first identity in \eqref{two} alone need not determine \(L_n\) over
+\(\F\), since \(M(n)\) may lie outside \(\F\) or vanish.
+
+\subsection*{Recovery of prime square roots}
+Let \(p\equiv3\pmod4\) be prime, set \(m=(p+1)/4\) and define
+\[
+       E_p=\F\bigl(\sqrt{p'} : p'<p,\ p'\text{ prime}\bigr).
+\]
+Since \(m<p\), both \(L_m\) and \(B_m\) belong to \(E_p\). The equations
+\eqref{two} at \(m\) form a triangular system for \(M(m)\) and \(M'(m)\)
+with nonzero diagonal entries \(L_m\) and \(3(m+1)L_m/2\). Thus both
+values lie in \(E_p\), even if \(M(m)=0\). It follows that \(E_p\)
+contains
+\[
+ \sin(d\sqrt m)=\sqrt m\,M(m),\qquad
+ \cos(d\sqrt m)=\frac{M(m)+2mM'(m)}{d}.
+\]
+Since \(\sqrt{p+1}=2\sqrt m\), the double-angle formulae give the sine
+and cosine of \(d\sqrt{p+1}\) in \(E_p\). Hence \(M(p+1)\) and
+\(M'(p+1)\) also belong to \(E_p\).
+
+If \(M(p+1)\ne0\), the first identity in \eqref{two} yields
+\(L_{p+1}=P_{p+1}/M(p+1)\). If \(M(p+1)=0\), the zero is simple.
+The term involving \(B_{p+1}\) then vanishes in the second identity,
+which determines \(L_{p+1}\) since \(M'(p+1)\ne0\). In either case,
+\(L_{p+1}\in E_p\) and hence \(a_{p+1}\in E_p\).
+
+For example, let \(p=7\) and \(d=\pi/\sqrt8\). The angles at \(m=2\)
+and \(p+1=8\) are \(\pi/2\) and \(\pi\), respectively. Thus
+\(P_8=0\), whereas \(M'(8)=-d/16\). The second identity gives
+\(Q_8=-(27d/32)L_8\), which determines \(L_8\) uniquely.
+
+For general \(p\), the recurrence at \(p+1\) gives
+\[
+        \sqrt{p+1}\,a_{p+1}
+            =2a_p+\sum_{j=1}^{p-1}a_ja_{p-j}.
+\]
+All terms other than \(a_p\) belong to \(E_p\). Consequently
+\(a_p\in E_p\), and a second application of the recurrence gives
+\(\sqrt p=a_p^{-1}\sum_{j+k=p-1}a_ja_k\in E_p\).
+
+\subsection*{Descent to the coefficient field}
+Consider a nontrivial quadratic step \(K_0(\sqrt{p'})/K_0\) in the
+tower defining \(E_p\). If \(u,v\in K_0\) and
+\((u+v\sqrt{p'})^2\in K_0\), then \(uv=0\). Hence either the element
+itself or its product with \(\sqrt{p'}\) belongs to \(K_0\).
+
+Applying this observation successively to \(\sqrt p\) gives
+\(\sqrt{pD_p}\in\F\) for some product \(D_p\) of distinct primes
+smaller than \(p\). The squarefree integers \(pD_p\) have distinct
+largest prime factors. The quadratic fields \(\Q(\sqrt{pD_p})\) are
+therefore pairwise distinct.
+
+There are infinitely many primes congruent to \(3\) modulo \(4\).
+Indeed, for any finite list of such primes, four times their product
+minus one has a prime divisor congruent to \(3\) modulo \(4\) outside
+the list. This contradicts the finiteness of the quadratic subfields
+of \(\F\) and proves the price assertion.\hfill\(\square\)
+
+\newpage
+\section*{Correspondence with the Lean proof}
+
+This paper explains the \href{\repo/tree/\rev}{Lean~4 formalisation}
+by Alex Reddel, Anthony Sukkar and Zachariah Shublaq
+(revision \href{\repo/commit/\rev}{\texttt{c022d7e6}}).
+The two declarations in
+\lean{Stochastic/MainTheorem}{\texttt{AmericanPut.Stochastic.MainTheorem}}
+belong to the namespace \texttt{AmericanPut.Stochastic}.
+\begin{center}
+\small\ttfamily
+\src{Stochastic/MainTheorem}{44}{optimalStoppingPut\_differentiallyTranscendental}\\
+\src{Stochastic/MainTheorem}{57}{brownianExerciseBoundary\_differentiallyTranscendental}
+\end{center}
+With Lean~4.36.0 and Mathlib v4.36.0, \texttt{\#print axioms} reports
+only \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}
+for each declaration. The formula exclusions and the implied volatility
+example are mathematical consequences drawn here from these theorems.
+
+The \src{Stochastic/Bridge}{36}{stopping model} uses strongly measurable
+evaluations and continuity of every Brownian path. The proof derives the
+\src{Stochastic/ContinuousPremium}{18}{premium},
+\src{Stochastic/StoppingPremiumGeometry}{83}{boundary properties} and
+\src{Dividends/PremiumTheorems}{43}{boundary regularity} used in \S\ref{heatsec},
+as well as \src{Dividends/PriceAnalyticity}{129}{price analyticity} and the
+\src{Stochastic/PerpetualComparison}{104}{perpetual bound}.
+The \src{Dividends/HeatGap}{188}{heat equation},
+\src{Dividends/LeadingSlope}{256}{first moment} and
+\src{Dividends/PriceGreen}{628}{price multiplier} lead to the
+\src{Analysis/FiniteCutInversion}{296}{inversion estimate} and
+\src{Dividends/SlitContinuation}{612}{first jump}. The
+\src{Analysis/PriceBoundaryJump}{209}{iterated jumps} give the
+\src{Dividends/BoundaryReduction}{63}{boundary} and
+\src{Analysis/PriceFormalObstruction}{62}{price} versions of \eqref{all}.
+The \src{Formal/PriceField}{177}{coefficient field lemma} then permits
+\src{Formal/PriceQuadratic}{100}{two-coefficient extraction},
+\src{Arithmetic/PriceObstruction}{155}{prime recovery} and
+\src{Arithmetic/PricePrimeRoots}{142}{quadratic descent}.
+
+\begin{thebibliography}{99}
+\small\raggedright
+\setlength{\itemsep}{3pt}
+\bibitem{DA}
+R.~Ait El Manssour, A.-L.~Sattelberger and B.~Teguia Tabuguia,
+\doi{10.1016/j.jsc.2024.102377}{\emph{D-algebraic functions}},
+J. Symbolic Comput. \textbf{128} (2025), 102377.
+\href{https://arxiv.org/pdf/2301.02512v3\#page=8}{Preprint, \S3.2}.
+
+\bibitem{BS}
+F.~Black and M.~Scholes,
+\doi{10.1086/260062}{\emph{The pricing of options and corporate liabilities}},
+J. Polit. Econ. \textbf{81} (1973), 637--654.
+
+\bibitem{Brennan}
+M.~J.~Brennan and E.~S.~Schwartz,
+\doi{10.2307/2326779}{\emph{The valuation of American put options}},
+J. Finance \textbf{32} (1977), 449--462.
+
+\bibitem{CJM}
+P.~Carr, R.~Jarrow and R.~Myneni,
+\doi{10.1111/j.1467-9965.1992.tb00040.x}{\emph{Alternative characterizations of American put options}},
+Math. Finance \textbf{2} (1992), 87--106.
+
+\bibitem{CJP}
+Y.~P.~Chung, H.~Johnson and V.~Polimenis,
+\doi{10.1016/j.frl.2010.07.001}{\emph{The critical stock price for the American put option}},
+Finance Res. Lett. \textbf{8} (2011), 8--14.
+
+\bibitem{Hed}
+H.~Hedenmalm,
+\doi{10.1016/j.jmaa.2005.03.082}{\emph{On the asymptotic free boundary for the American put option problem}},
+J. Math. Anal. Appl. \textbf{314} (2006), 345--362.
+\href{https://arxiv.org/abs/math/0412332}{Preprint, arXiv:math/0412332}.
+
+\bibitem{Jacka}
+S.~D.~Jacka,
+\doi{10.1111/j.1467-9965.1991.tb00007.x}{\emph{Optimal stopping and the American put}},
+Math. Finance \textbf{1} (1991), no.~2, 1--14.
+
+\bibitem{Kim}
+I.~J.~Kim,
+\doi{10.1093/rfs/3.4.547}{\emph{The analytic valuation of American options}},
+Rev. Financial Stud. \textbf{3} (1990), 547--572.
+
+\bibitem{MartinB}
+R.~Martin, \martin{hypertranscendence}{\emph{Hypertranscendence of the American put exercise boundary}},
+research note and Lean~4 formalisation, 12 December 2026.
+
+\bibitem{MartinP}
+R.~Martin, \martin{price-hypertranscendence}{\emph{No differentially algebraic formula for the American put price}},
+research note and Lean~4 formalisation, 14 December 2026.
+
+\bibitem{Merton}
+R.~C.~Merton,
+\doi{10.2307/3003143}{\emph{Theory of rational option pricing}},
+Bell J. Econ. Manag. Sci. \textbf{4} (1973), 141--183.
+
+\bibitem{Peskir}
+G.~Peskir,
+\doi{10.1111/j.0960-1627.2005.00214.x}{\emph{On the American option problem}},
+Math. Finance \textbf{15} (2005), 169--181.
+
+\bibitem{PMG}
+C.~E.~Phelan, D.~Marazzina and G.~Germano,
+\doi{10.1080/14697688.2020.1718192}{\emph{Pricing methods for \(\alpha\)-quantile and perpetual early exercise options based on Spitzer identities}},
+Quant. Finance \textbf{20} (2020), 899--918.
+
+\bibitem{SM}
+P.~A.~Samuelson, \href{https://gwern.net/doc/economics/1965-samuelson.pdf}{\emph{Rational theory of warrant pricing}},
+Ind. Manag. Rev. \textbf{6} (1965), no.~2, 13--31, with a mathematical appendix by H.~P.~McKean, Jr., 32--39.
+
+\bibitem{YanA}
+C.~Yan, \href{https://charlieyan.com/papers/expiry-corner-logarithmic-clock.pdf\#page=32}{\emph{The expiry corner as a logarithmic clock: A boundary-level error law for Carr randomization of the American put}},
+draft of 29 August 2026, \doi{10.2139/ssrn.7372078}{SSRN 7372078}.
+
+\bibitem{YanB}
+C.~Yan, \emph{The American put boundary as a fixed point of inverse first passage: Exact laws, coefficient arithmetic, and the case against a closed form},
+draft of 7 September 2026, \doi{10.2139/ssrn.7435319}{SSRN 7435319}.
+
+\bibitem{Zhu}
+S.-P.~Zhu, \doi{10.1080/14697680600699811}{\emph{An exact and explicit solution for the valuation of American put options}},
+Quant. Finance \textbf{6} (2006), 229--242.
+\end{thebibliography}
+\end{document}
