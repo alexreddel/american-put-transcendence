@@ -4,6 +4,8 @@ Research by UNSW alumni Alex Reddel, Anthony Sukkar and Zachariah Shublaq.
 
 Does the American put have a closed-form price, like the European put? In the Black–Scholes model with any constant dividend yield $q\ge0$, we prove differential transcendence of the price in time to maturity and of the optimal exercise boundary. Both results are formalised in Lean 4.
 
+We heavily used AI for this - mainly ChatGPT/codex.
+
 ## Theorems
 
 Fix a strike $K>0$, interest rate $r>0$, volatility $\sigma>0$ and constant dividend yield $q\ge0$. Write $V(S,t)$ for the American put price at stock price $S$ and time to maturity $t$, and $b(t)$ for the optimal exercise boundary.
